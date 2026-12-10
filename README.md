@@ -66,12 +66,15 @@ npm run check:runtime # 打包前体检 runtime/ 资产（按当前平台）
 npm run build:win    # Windows (.exe)
 npm run build:mac    # macOS (.dmg)
 npm run build:linux  # Linux (AppImage)
+npm run start:mac    # macOS：启动刚构建的 .app（未签名 bundle 不能用 Finder 双击）
 ```
 
 打包前会把 `runtime/` 整个目录作为 `extraResources` 塞进安装包，所以每个平台都要先按
 [docs/MACOS.md](docs/MACOS.md) 的清单装配对应平台的 `runtime/`；`npm run check:runtime`
-会提前报缺。macOS 自用构建默认跳过签名（未签名 `.app` 本机可直接运行），
-对外分发才需要 Developer ID + 公证。
+会提前报缺。macOS 自用构建默认跳过证书签名、并复用本地 `node_modules/electron`，
+打包后由 `scripts/afterPack.cjs` 对外层 bundle 做 ad-hoc 重签。注意：未签名 bundle 在
+Finder 里双击会秒退（macOS 26/Apple Silicon 实测，Electron 官方 pristine 包同样如此），
+自用请用 `npm run start:mac`；要 Finder 双击/对外分发需要 Developer ID + 公证。
 
 前端版本（`package.json.version`，tag 在合并后创建）每次发版都会 bump；服务端版本独立维护
 （`backend/.env` 与 `backend/server.config.example.json` 的 `APP_VERSION`），只有 `backend/` 有改动时

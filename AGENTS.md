@@ -116,7 +116,8 @@ Python Backend (backend/main.py)
 - **关窗 = 隐藏**：`darwin` 适配器 `hideOnWindowClose: true`；真正的退出走 `before-quit`（`quitDialog.ts` 用 `getIsAppQuitting()` 放行关闭），否则 hide-on-close 会把 `Cmd+Q` 吞掉。
 - **后端要 Python ≥3.10**：macOS 自带 `/usr/bin/python3` 是 3.9，`backend/main.py` 有启动守卫会直接报错退出（错误信息里会说明）。开发时装 `python@3.12`，或在设置页把 Python 指向 3.10+ 解释器。
 - **runtime 二进制架构与隔离**：arm64 机器上必须是 arm64（JRE/Python 尤其），从外部拷入的文件要 `xattr -dr com.apple.quarantine runtime`，且不能丢可执行位（`chmod +x`）。
-- **自用不需要签名**：本机构建的 `.app` 双击可运行；跨机器搬运才需要去隔离。对外分发才要 Developer ID + notarize（见 `docs/MACOS.md` §5）。
+- **自用不需要证书，但不能 Finder 双击**：本机实测（macOS 26/Apple Silicon），未签名 Electron bundle 用 `open`/Finder 启动会秒退（Electron 官方 pristine 包同样复现，`securityd -67062 code object is not signed at all`）。自用启动用 `npm run start:mac`（直接执行 `Contents/MacOS/Blank Tool`，并剥掉 `ELECTRON_RUN_AS_NODE`）；Finder 双击/对外分发需要 Developer ID + notarize（见 `docs/MACOS.md` §5）。
+- **打包链路**：`build.mjs` 默认复用 `node_modules/electron/dist`（避免 electron-builder 去 GitHub 重下），mac 未启用证书时由 `scripts/afterPack.cjs` 对外层 bundle 做一次 ad-hoc 重签（修复改名导致的 CodeResources 失配）；**不要**用 `codesign --deep`，嵌套框架被换成普通 ad-hoc 后 AMFI 会拒绝加载。
 
 
 ## 工作区完整性标签（本机开发陷阱，症状极具误导性）

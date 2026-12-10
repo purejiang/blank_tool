@@ -25,6 +25,12 @@ brew install node python@3.12
 npm install
 ```
 
+> npm 11 可能会跳过依赖的 install 脚本（提示 `install-scripts ... not covered by
+> allowScripts`）。如果 `node_modules/electron/dist` 没有生成，补跑一次：
+> `npm rebuild electron`；国内网络可先
+> `export ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`（实测 GitHub 直连
+> ~85KB/s，npmmirror ~10MB/s）。
+
 不想装 Python 时，也可以在应用里把「设置 → 本地运行时 → Python」指向任意 3.10+
 解释器（例如 python-build-standalone 的 `python/bin/python3`），改完重启应用生效。
 
@@ -115,29 +121,51 @@ xattr -dr com.apple.quarantine runtime
 ## 4. 自用安装包（不签名）
 
 ```bash
-# 最快：不产 dmg，直接出可双击的 .app
-npx electron-builder --mac --arm64 --dir
-# 产物：build/mac-arm64/Blank Tool.app   → 拖进 /Applications
+# 最快：只出 .app（不产 dmg）
+npm run build:mac -- --dir
+# 产物：build/mac-arm64/Blank Tool.app
 
 # 需要安装包
 npm run build:mac
 # 产物：build/Blank-Tool-<version>-arm64.dmg
+
+# 启动（不经 LaunchServices，见下方说明）
+npm run start:mac
+# 或指定路径：node scripts/start-mac.mjs "/Applications/Blank Tool.app"
 ```
 
-- `scripts/build.mjs` 在 macOS 上默认设置 `CSC_IDENTITY_AUTO_DISCOVERY=false`（跳过签名）；
-  要签名时传 `--signed` 或自行设置 `CSC_*` 环境变量。
-- **本机构建 → 本机运行**：没有 quarantine，双击直接开。
-- **跨机器搬运**（AirDrop / 下载 / U 盘 / 别的 Mac 构建）：去掉隔离即可
+构建流程（`scripts/build.mjs`）在 macOS 上会：
 
-  ```bash
-  xattr -dr com.apple.quarantine "/Applications/Blank Tool.app"
-  # 或者 Finder 里右键 →「打开」，确认一次即可
-  ```
+1. 默认 `CSC_IDENTITY_AUTO_DISCOVERY=false` 跳过证书签名（传 `--signed` 才启用）；
+2. 复用 `node_modules/electron/dist` 里已解压的 Electron，避免 electron-builder 去 GitHub
+   重下一份（国内常超时；要强制下载传 `--download-electron`）；
+3. 通过 `scripts/afterPack.cjs` 对**外层 bundle**做一次 ad-hoc 重签。原因：Electron.app
+   被改名/改写 Info.plist 之后，自带的 `CodeResources` 失效，macOS 会报
+   「code has no resources but signature indicates they must be present」。
+   注意**不能加 `--deep`**：把嵌套框架换成普通 ad-hoc 签名会被 AMFI
+   （`adhoc signed or unknown certificate chain`）拒绝加载。
 
-- 未签名不影响功能：不弹「无法验证开发者」的场景包括本机构建；对外分发才会被 Gatekeeper
-  拦（见 §5）。
-- 可选（一般不必）：`codesign --force --sign - "/Applications/Blank Tool.app"` 做 ad-hoc 签名，
-  让 bundle 签名自洽、减少 TCC（通知/本地网络）重复授权；这仍然不需要 Apple 账号。
+### ⚠️ 实测：未签名 bundle 不能用 Finder 双击
+
+在 macOS 26 / Apple Silicon 上实测（本机）：
+
+- `npm run dev` 正常：preload、`window.electronAPI`、后端、7 个工具全部 OK；
+- 打包出的 `.app` 用 `npm run start:mac`（直接执行 `Contents/MacOS/Blank Tool`）正常；
+- 用 Finder / `open` 启动同 bundle 会**秒退**。这不是本应用的问题——把 Electron 官方
+  分发的 pristine `Electron.app` 拿去 `open` 也一样秒退（`securityd: -67062
+  code object is not signed at all`），属于 macOS 对未签名 Electron bundle 的
+  LaunchServices 限制。
+
+所以自用阶段的启动方式是 `npm run start:mac`；**要 Finder 双击（或分发给别人）必须做
+Developer ID 签名 + 公证**（§5）。
+
+其他说明：
+
+- `start:mac` 会剥掉 `ELECTRON_RUN_AS_NODE`——从 Electron 宿主进程（如 DSH）里继承到
+  这个变量时，Electron 会以 Node 模式启动并立刻退出。
+- **跨机器搬运**（AirDrop / 下载 / U 盘）：先去掉隔离，且同样只能直接执行：
+  `xattr -dr com.apple.quarantine "/Applications/Blank Tool.app"`。
+- 未签名/未公证的包在别人机器上会被 Gatekeeper 拦（"已损坏/无法验证开发者"），这是 §5 的范畴。
 
 ## 5. 阶段 3：对外分发（需要 Apple Developer）
 

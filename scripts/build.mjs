@@ -1,5 +1,5 @@
 import { execSync } from 'child_process';
-import { readFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -18,7 +18,10 @@ async function main() {
   const platformFlag = args.find(a => PLATFORM_FLAGS[a]);
   const platform = platformFlag ? PLATFORM_FLAGS[platformFlag] : 'win';
   const signed = args.includes('--signed');
-  const passthrough = args.filter(a => a !== platformFlag && a !== '--signed');
+  const downloadElectron = args.includes('--download-electron');
+  const passthrough = args.filter(
+    a => a !== platformFlag && a !== '--signed' && a !== '--download-electron'
+  );
 
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
   console.log(`[build] Version: ${pkg.version}`);
@@ -41,14 +44,31 @@ async function main() {
   execSync('npx electron-vite build', { cwd: root, stdio: 'inherit' });
 
   // Step 3: Package with electron-builder
-  const cmd = `npx electron-builder --${platform}${passthrough.length ? ' ' + passthrough.join(' ') : ''}`;
+  // electron-builder 默认会自己去 GitHub 再下一份 Electron（国内经常超时）。
+  // dev 依赖里已经有一份解压好的，直接复用；需要强制走下载时加 --download-electron。
+  const localElectronDist = resolve(root, 'node_modules', 'electron', 'dist');
+  const useLocalElectron = !downloadElectron && existsSync(localElectronDist);
+  const electronDistArg = useLocalElectron
+    ? ` "-c.electronDist=${localElectronDist}"`
+    : '';
+  if (useLocalElectron) {
+    console.log('[build] Reusing local Electron dist (pass --download-electron to force download)');
+  }
+
+  const cmd = `npx electron-builder --${platform}${passthrough.length ? ' ' + passthrough.join(' ') : ''}${electronDistArg}`;
   console.log(`[build] Running: ${cmd}`);
   const env = { ...process.env };
   if (platform === 'mac' && !signed && !env.CSC_IDENTITY_AUTO_DISCOVERY) {
-    // 自用/本地构建默认跳过签名：未签名 .app 在本机可以直接运行（本机构建不带
-    // quarantine 属性）。需要签名/公证时传 --signed，或自行设置 CSC_* 环境变量。
+    // 自用/本地构建默认跳过证书签名：没有 Developer ID 时 electron-builder 本来
+    // 也会跳过，这里显式关掉避免它去 query 钥匙串。
+    // 跳过之后由 scripts/afterPack.cjs 对外层 bundle 做一次 ad-hoc 重签，
+    // 修复「bundle 改名导致 CodeResources 失配」的问题。
     env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
     console.log('[build] macOS code signing disabled (pass --signed to enable)');
+  }
+  if (platform === 'mac' && signed) {
+    // 真证书签名时不要叠加 afterPack 的 ad-hoc 重签。
+    env.BT_MAC_ADHOC_SIGN = '0';
   }
   execSync(cmd, { cwd: root, stdio: 'inherit', env });
 
