@@ -3,8 +3,10 @@ import { app } from 'electron'
 import path from 'path'
 import log from 'electron-log'
 import { IPC_CHANNEL_NAMES } from '../../shared/ipc/channels'
+import { UPDATE_ERROR_UNSUPPORTED_PLATFORM } from '../../shared/ipc/updateCodes'
 import { getAppLocalDataPath, ensureDir } from '../utils/appPaths'
 import { broadcastToAllWindows } from '../utils/broadcast'
+import { platform } from '../platform'
 
 let initialized = false
 let isInstalling = false
@@ -23,6 +25,14 @@ function normalizeReleaseNotes(notes: unknown): string {
 export function initAutoUpdater(): void {
   if (initialized) return
   initialized = true
+
+  // macOS 未签名构建无法完成 electron-updater 的下载/安装（需要 Developer ID
+  // 签名 + zip 产物 + latest-mac.yml）。渲染层会收到 UNSUPPORTED_PLATFORM，
+  // 提示用户手动下载安装包。
+  if (!platform.supportsAutoUpdate) {
+    log.info('AutoUpdater: disabled on this platform (unsigned macOS build)')
+    return
+  }
 
   autoUpdater.logger = log
   autoUpdater.autoDownload = false
@@ -77,6 +87,9 @@ export async function checkForUpdatesManual(): Promise<{
   releaseNotes?: string
   error?: string
 }> {
+  if (!platform.supportsAutoUpdate) {
+    return { updateAvailable: false, error: UPDATE_ERROR_UNSUPPORTED_PLATFORM }
+  }
   try {
     const result = await autoUpdater.checkForUpdates()
     if (result?.updateInfo) {
@@ -101,6 +114,7 @@ export async function checkForUpdatesManual(): Promise<{
 }
 
 export async function autoCheckForUpdates(): Promise<void> {
+  if (!platform.supportsAutoUpdate) return
   try {
     await autoUpdater.checkForUpdates()
   } catch {

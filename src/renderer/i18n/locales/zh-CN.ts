@@ -1035,6 +1035,7 @@ export default {
     checkUpdate: '检查更新',
     error: '更新失败',
     networkError: '网络连接失败，请稍后重试',
+    unsupportedPlatform: '当前平台暂不支持应用内自动更新，请手动下载安装包',
   },
   // Diagnostics page
   diagnostics: {

@@ -7,11 +7,23 @@ Mock strategy:
   real tools on disk.
 - Provide an ``api_handler`` fixture that captures ``send_response`` output.
 """
+import atexit
 import pytest
 import sys
 import os
+import shutil
+import tempfile
 import time
 from unittest.mock import MagicMock, patch
+
+# Contract tests must not depend on a locally assembled runtime/ directory: it is
+# gitignored and platform-specific (Windows .exe layout vs macOS/Linux layout).
+# Several handlers call `ToolManager.instance()` at import time, and tool
+# discovery resolves every default tool path through BT_RUNTIME_DIR — without a
+# value the whole module collection fails on a fresh checkout (e.g. macOS).
+_runtime_stub = tempfile.mkdtemp(prefix="bt-contract-runtime-")
+os.environ.setdefault("BT_RUNTIME_DIR", _runtime_stub)
+atexit.register(shutil.rmtree, _runtime_stub, ignore_errors=True)
 
 # Ensure backend package is importable
 backend_dir = os.path.abspath(

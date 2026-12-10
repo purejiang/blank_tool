@@ -1035,6 +1035,7 @@ export default {
     checkUpdate: 'Check for Updates',
     error: 'Update failed',
     networkError: 'Network error, please try again',
+    unsupportedPlatform: 'In-app updates are not available on this platform. Please download the installer manually.',
   },
   // Diagnostics page
   diagnostics: {

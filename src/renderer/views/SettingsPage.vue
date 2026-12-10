@@ -689,6 +689,9 @@ async function checkForUpdate(): Promise<void> {
   }
   try {
     const result = await updateService.checkForUpdates()
+    // 有 error 时 UpdateService 已经弹过错误通知（macOS 未签名构建会走到这里），
+    // 不能再补一句「已是最新版本」。
+    if (result?.error) return
     if (result && !result.updateAvailable) {
       showSuccess(t('update.upToDate'))
     }

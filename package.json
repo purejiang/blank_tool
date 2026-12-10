@@ -13,10 +13,11 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:report": "vitest run --reporter=html --outputFile=tests/reports/index.html",
-    "test:contracts": "python -m pytest tests/contracts/",
+    "test:contracts": "node scripts/test-contracts.mjs",
     "test:shared-contracts": "node --test tests/shared-contracts.test.mjs",
     "check": "npm run lint && npm run typecheck && npm run test",
     "check:full": "npm run check && npm run test:contracts && npm run test:shared-contracts",
+    "check:runtime": "node scripts/check-runtime.mjs",
     "build": "node scripts/build.mjs",
     "build:win": "node scripts/build.mjs --win",
     "build:mac": "node scripts/build.mjs --mac",
@@ -73,7 +74,13 @@
       "deleteAppDataOnUninstall": true
     },
     "mac": {
-      "target": "dmg"
+      "target": "dmg",
+      "icon": "src/main/public/assets/images/icon.icns",
+      "category": "public.app-category.developer-tools",
+      "artifactName": "Blank-Tool-${version}-${arch}.${ext}",
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Blank Tool 通过 adb 连接同一局域网内的 Android 设备（无线调试 / adb connect）。"
+      }
     },
     "linux": {
       "target": "AppImage"

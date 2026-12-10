@@ -398,7 +398,8 @@ AAB 重签时旧的 `META-INF` 签名条目会先被删除，再写入新的 `ME
 | apksigner（仅 APK） | — | `runtime/android/apksigner.jar` |
 | zip 读写 | Python stdlib `zipfile` | 后端自带 |
 
-关键命令（`<...>` 为占位；路径/参数以实际实现为准）：
+关键命令（`<...>` 为占位；路径/参数以实际实现为准。下面的示例是 Windows 分发的 `.exe`
+路径，macOS/Linux 的 runtime 布局见 [MACOS.md](MACOS.md)）：
 
 ```bash
 # APK：解码（-s 保留原 dex，只反编译资源/manifest）

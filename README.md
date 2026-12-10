@@ -41,9 +41,12 @@ Blank Tool 是一个基于 Electron + Vue 3 + Python 构建的现代化 Android 
 ## 快速开始
 
 ### 环境要求
-- Node.js 18+
-- Python 3.10+ (开发后端时)
+- Node.js 20+
+- Python 3.10+ (开发后端时；macOS 自带的 3.9 不够)
 - Git (版本号管理)
+
+> 平台相关细节：macOS 上的运行时资产装配、自用打包（免签名）与已知差异见
+> [docs/MACOS.md](docs/MACOS.md)。
 
 ### 开发
 
@@ -54,6 +57,7 @@ npm run lint         # 类型检查
 npm run test         # vitest 单测 + 集成测试
 npm run check        # lint + typecheck + test（提交前）
 npm run check:full   # check + pytest/node:test 契约测试（发版门禁用）
+npm run check:runtime # 打包前体检 runtime/ 资产（按当前平台）
 ```
 
 ### 打包
@@ -63,6 +67,11 @@ npm run build:win    # Windows (.exe)
 npm run build:mac    # macOS (.dmg)
 npm run build:linux  # Linux (AppImage)
 ```
+
+打包前会把 `runtime/` 整个目录作为 `extraResources` 塞进安装包，所以每个平台都要先按
+[docs/MACOS.md](docs/MACOS.md) 的清单装配对应平台的 `runtime/`；`npm run check:runtime`
+会提前报缺。macOS 自用构建默认跳过签名（未签名 `.app` 本机可直接运行），
+对外分发才需要 Developer ID + 公证。
 
 前端版本（`package.json.version`，tag 在合并后创建）每次发版都会 bump；服务端版本独立维护
 （`backend/.env` 与 `backend/server.config.example.json` 的 `APP_VERSION`），只有 `backend/` 有改动时

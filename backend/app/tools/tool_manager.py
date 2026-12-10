@@ -358,8 +358,9 @@ class ToolRegistry:
         if key == "adb":
             return os.path.join(base, "adb", "adb.exe" if is_windows else "adb")
         if key == "aapt":
+            # 分发形态是 build-tools 的 aapt2（Windows 带 .exe），不是已废弃的 aapt。
             return os.path.join(
-                base, "aapt", "aapt2.exe" if is_windows else "aapt"
+                base, "aapt", "aapt2.exe" if is_windows else "aapt2"
             )
         if key == "apktool":
             return os.path.join(base, "apktool", "apktool.jar")
@@ -370,9 +371,11 @@ class ToolRegistry:
                 base, "android", "zipalign.exe" if is_windows else "zipalign"
             )
         if key == "apksigner":
-            return os.path.join(
-                base, "android", "apksigner.jar" if is_windows else "apksigner"
-            )
+            # apksigner 在所有平台都是 JAR（build-tools/lib/apksigner.jar）。
+            # 旧代码在非 Windows 上返回裸 `android/apksigner`，而 JavaTool
+            # 只认 .jar 扩展名，于是 macOS/Linux 上必然抛
+            # 「工具路径 ... 不符合脚本扩展名」。
+            return os.path.join(base, "android", "apksigner.jar")
         if key == "jarsigner":
             return os.path.join(
                 base,

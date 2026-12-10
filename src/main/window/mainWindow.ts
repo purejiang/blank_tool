@@ -3,9 +3,11 @@ import path from 'path';
 import { existsSync } from 'fs';
 import { appStore } from '../stores/index';
 import { APP_CONFIG_KEYS, PATH_CONFIG_DEFAULTS } from '../../shared/config/pathConfig';
+import { platform } from '../platform';
 import { setMainWindow } from '../state';
 import { createTray } from './tray';
 import { setupQuitDialog } from './quitDialog';
+import { joinConfigPath } from '../utils/configPaths';
 import { toNonEmptyString } from '../utils/strings';
 
 // electron-vite 的 ESM shim 注入 __dirname/__filename（指向 bundle 所在的 dist/main/）
@@ -22,10 +24,12 @@ function resolveWindowBackground(): string {
 }
 
 // At runtime (electron-vite bundle) __dirname is dist/main/; the '..' ascends to dist/,
-// so candidates like 'preload\index.mjs' resolve to dist/preload/index.mjs.
+// so candidates like 'preload/index.mjs' resolve to dist/preload/index.mjs.
+// Separators are normalized: a config written on Windows stores `preload\index.mjs`,
+// which on POSIX would otherwise be treated as a single (never existing) file name.
 function resolvePathFromMainDir(targetPath: string): string {
   if (path.isAbsolute(targetPath)) return targetPath;
-  return path.join(__dirname, '..', targetPath);
+  return joinConfigPath(path.join(__dirname, '..'), targetPath);
 }
 
 function resolvePreloadPath(): string {
@@ -60,7 +64,10 @@ export function createMainWindow(): BrowserWindow {
     icon: __iconPath
   });
 
-  Menu.setApplicationMenu(null);
+  // Windows/Linux 上移除菜单（历史行为）；macOS 必须保留 App/Edit/Window 菜单，
+  // 否则 Cmd+C/V/A/Z 与 Cmd+Q 没有 role 去派发，会静默失效。
+  const menuTemplate = platform.applicationMenuTemplate();
+  Menu.setApplicationMenu(menuTemplate ? Menu.buildFromTemplate(menuTemplate) : null);
 
   if (!app.isPackaged && process.env.ELECTRON_RENDERER_URL) {
     window.loadURL(process.env.ELECTRON_RENDERER_URL);

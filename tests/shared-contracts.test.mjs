@@ -26,8 +26,24 @@ test('共享路径配置包含主进程关键键名', async () => {
   assert.match(content, /export const PATH_CONFIG_DEFAULTS/)
   assert.match(content, /export const APP_CONFIG_KEYS/)
   // `runtime` is no longer a configurable key — only the shared default exists.
-  assert.match(content, /runtime:\s*'\.\\\\runtime'/)
-  assert.match(content, /rendererEntry:\s*'rendererEntry'/)
+  assert.match(content, /runtime:\s*'runtime'/)
+  assert.match(content, /rendererEntry:\s*'renderer\/index\.html'/)
+})
+
+test('共享路径默认值跨平台：正斜杠 + 平台化解释器', async () => {
+  const content = await readFile(pathConfigPath, 'utf8')
+  const defaultsBlock = content.slice(
+    content.indexOf('export const PATH_CONFIG_DEFAULTS'),
+    content.indexOf('export const APP_CONFIG_KEYS')
+  )
+  // Windows 反斜杠在 POSIX 上是合法文件名字符，而不是分隔符：
+  // 默认值里出现 `\` 会让 preload / renderer 在 macOS 上解析成不存在的路径。
+  assert.doesNotMatch(defaultsBlock, /\\/, 'PATH_CONFIG_DEFAULTS 不得包含反斜杠')
+  assert.match(defaultsBlock, /runtime:\s*'runtime'/)
+  assert.match(defaultsBlock, /server:\s*'backend'/)
+  assert.match(defaultsBlock, /'preload\/index\.mjs'/)
+  // 内置解释器按平台分流：Windows 分发 .exe，macOS/Linux 分发 bin/python3。
+  assert.match(defaultsBlock, /IS_WINDOWS \? 'python\/python\.exe' : 'python\/bin\/python3'/)
 })
 
 test('ApiMethodMap 覆盖所有后端 API_MAP 键 — 100% 覆盖', async () => {

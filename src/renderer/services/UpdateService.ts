@@ -2,6 +2,7 @@ import { log } from '@utils/logger'
 import { useUpdateStore } from '@stores/updateStore'
 import type { UpdateStatus } from '@stores/updateStore'
 import { optionalApiMethod, requireApiMethod } from '../api/apiAccess'
+import { UPDATE_ERROR_UNSUPPORTED_PLATFORM } from '../../shared/ipc/updateCodes'
 import NotificationService from './NotificationService'
 import type { NotificationAction } from './NotificationService'
 import i18n from '../i18n'
@@ -245,11 +246,16 @@ class UpdateService {
         this.manualCheckInProgress = false
         return typed
       } else if (typed.error) {
-        store.setError(typed.error)
+        // 主进程只回传机器码（如 macOS 未签名构建的 UNSUPPORTED_PLATFORM），
+        // 文案在渲染层做 i18n；未知错误原样透出。
+        const message = typed.error === UPDATE_ERROR_UNSUPPORTED_PLATFORM
+          ? i18n.global.t('update.unsupportedPlatform')
+          : typed.error
+        store.setError(message)
         store.setStatus('error')
         this.manualCheckInProgress = false
-        this.showErrorNotification(typed.error)
-        return { updateAvailable: false }
+        this.showErrorNotification(message)
+        return { updateAvailable: false, error: message }
       } else {
         store.setStatus('not-available')
         this.manualCheckInProgress = false

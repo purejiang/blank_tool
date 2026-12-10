@@ -17,6 +17,37 @@ from pathlib import Path
 from typing import Dict, Any
 from concurrent.futures import ThreadPoolExecutor
 
+# ------------------------------------------------------------------
+# Interpreter version gate — runs BEFORE any `app.*` import
+# ------------------------------------------------------------------
+
+# 后端要求的最低 Python 版本：代码里用了 `dict | None` 这类 PEP 604 运行时注解
+# （见 app/common/task_manager.py），3.9 及以下在 import 阶段就会抛 TypeError。
+MIN_PYTHON = (3, 10)
+
+
+def _ensure_python_version() -> None:
+    """Fail fast with a readable message when the interpreter is too old.
+
+    没有这条守卫时，旧解释器会让后端「导入即崩」：主进程只看到子进程立刻
+    退出，界面上表现为「本地服务未运行」，日志里只有一行看不懂的
+    TypeError。macOS 系统自带的 /usr/bin/python3 就是 3.9。
+    """
+    if sys.version_info >= MIN_PYTHON:
+        return
+    message = (
+        f"Blank Tool backend requires Python {MIN_PYTHON[0]}.{MIN_PYTHON[1]}+, "
+        f"but this interpreter is {sys.version.split()[0]} ({sys.executable}). "
+        "macOS/Linux: install python3.10+ or point runtimeExecutable at the "
+        "bundled runtime/python interpreter."
+    )
+    sys.stderr.write(message + "\n")
+    sys.stderr.flush()
+    raise SystemExit(2)
+
+
+_ensure_python_version()
+
 # Add backend directory to sys.path
 sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
 
