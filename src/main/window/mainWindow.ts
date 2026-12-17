@@ -7,6 +7,7 @@ import { platform } from '../platform';
 import { setMainWindow } from '../state';
 import { createTray } from './tray';
 import { setupQuitDialog } from './quitDialog';
+import { setupContextMenu } from './contextMenu';
 import { joinConfigPath } from '../utils/configPaths';
 import { toNonEmptyString } from '../utils/strings';
 
@@ -90,6 +91,7 @@ export function createMainWindow(): BrowserWindow {
   setMainWindow(window);
   createTray();
   setupQuitDialog(window);
+  setupContextMenu(window);
 
   window.on('closed', () => {
     setMainWindow(null);
