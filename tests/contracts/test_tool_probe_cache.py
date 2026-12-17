@@ -169,6 +169,31 @@ class TestNegativeEntries:
         make_registry(missing).get("counting-tool")
         assert CountingTool.probe_calls > after_first, "an expired negative entry must re-probe"
 
+    def test_newly_installed_default_path_invalidates_negative_entry(self, env):
+        missing = env / "runtime" / "fake" / "late.exe"
+        assert make_registry(missing).get("counting-tool").is_valid is False
+        after_first = CountingTool.probe_calls
+
+        write_binary(env, name="late.exe")
+
+        tool = make_registry(missing).get("counting-tool")
+        assert tool.is_valid is True
+        assert CountingTool.probe_calls > after_first
+
+
+class TestRefresh:
+    def test_refresh_drops_negative_verdict_so_new_tool_is_picked_up(self, env):
+        missing = env / "runtime" / "fake" / "late-refresh.exe"
+        registry = make_registry(missing)
+        assert registry.get("counting-tool").is_valid is False
+        after_first = CountingTool.probe_calls
+
+        write_binary(env, name="late-refresh.exe")
+        registry.refresh()
+
+        assert registry.get("counting-tool").is_valid is True
+        assert CountingTool.probe_calls > after_first
+
 
 class TestEnvironmentFingerprint:
     def test_changed_app_version_drops_every_entry(self, env, monkeypatch):

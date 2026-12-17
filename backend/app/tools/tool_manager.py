@@ -284,11 +284,23 @@ class ToolRegistry:
     def refresh(self):
         """Clear cached instances so the next get() re-instantiates.
 
-        Cached probe *verdicts* survive: they are keyed by the resolved path
+        Positive probe *verdicts* survive: they are keyed by the resolved path
         and validated against the file's mtime/size, so an unchanged binary is
-        not re-launched just because someone asked for a refresh.
+        not re-launched just because someone asked for a refresh. Negative
+        verdicts have no file to validate against, so an explicit refresh drops
+        them — a tool installed after the initial probe (e.g. runtime
+        components downloaded in the background) must be picked up without
+        waiting out the negative TTL.
         """
         self._tools.clear()
+        with self._cache_lock:
+            doc = self._cache_doc()
+            tools = doc.get("tools") or {}
+            stale = [name for name, entry in tools.items() if not (entry or {}).get("path")]
+            if stale:
+                for name in stale:
+                    probe_cache.invalidate(doc, name)
+                probe_cache.save(doc)
 
     def _invalidate_cached(self, name: str) -> None:
         """Drop one tool's cached verdict (its resolution is about to change)."""
