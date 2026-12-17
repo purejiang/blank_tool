@@ -1,4 +1,5 @@
 import type { ApiMethodMap, BackendApiRequest, JsonObject } from './protocol'
+import type { RuntimeStatusSnapshot } from '../runtime/types'
 
 type MethodParams<M extends keyof ApiMethodMap> = ApiMethodMap[M]['params']
 type MethodResult<M extends keyof ApiMethodMap> = ApiMethodMap[M]['result']
@@ -231,6 +232,13 @@ export interface ConfigEventsApiGroup {
   onUserConfigChange: (callback: (key: string, value: unknown) => void) => Unsubscribe
 }
 
+/** 运行时组件下载（首次启动按 runtime.manifest.json 自动补齐）。 */
+export interface RuntimeApiGroup {
+  getRuntimeStatus: () => Promise<RuntimeStatusSnapshot>
+  runtimeEnsure: () => Promise<RuntimeStatusSnapshot>
+  onRuntimeStatus: (callback: (snapshot: RuntimeStatusSnapshot) => void) => Unsubscribe
+}
+
 /**
  * The full `window.electronAPI` surface.
  *
@@ -264,7 +272,8 @@ export interface ElectronApi
     StreamEventsApiGroup,
     UpdateEventsApiGroup,
     QuitDialogApiGroup,
-    ConfigEventsApiGroup {
+    ConfigEventsApiGroup,
+    RuntimeApiGroup {
   callBackendAPI: TypedCallBackendAPI
   callBackendByRequest: (request: BackendApiRequest) => Promise<unknown>
   appConfig: AppConfigApi

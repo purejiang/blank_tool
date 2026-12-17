@@ -160,6 +160,14 @@ onMounted(async () => {
     
     if (notificationService) {
       setupListeners(notificationService)
+      // 挂载前已发出的通知（如启动页阶段创建的后台下载通知）补显示，
+      // 否则后续 update/complete 事件因找不到对应项而被忽略。
+      const existing = typeof notificationService.getAllNotifications === 'function'
+        ? notificationService.getAllNotifications()
+        : []
+      for (const n of existing) {
+        if (!notifications.value.some((item) => item.id === n.id)) showNotification(n)
+      }
     }
   } catch (error) {
     log.error('Failed to get notification service:', error)

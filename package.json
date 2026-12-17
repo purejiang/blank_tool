@@ -61,8 +61,8 @@
         ]
       },
       {
-        "from": "runtime",
-        "to": "runtime"
+        "from": "runtime.manifest.json",
+        "to": "runtime.manifest.json"
       }
     ],
     "win": {
@@ -79,12 +79,24 @@
       "icon": "src/main/public/assets/images/icon.icns",
       "category": "public.app-category.developer-tools",
       "artifactName": "Blank-Tool-${version}-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "runtime",
+          "to": "runtime"
+        }
+      ],
       "extendInfo": {
         "NSLocalNetworkUsageDescription": "Blank Tool 通过 adb 连接同一局域网内的 Android 设备（无线调试 / adb connect）。"
       }
     },
     "linux": {
-      "target": "AppImage"
+      "target": "AppImage",
+      "extraResources": [
+        {
+          "from": "runtime",
+          "to": "runtime"
+        }
+      ]
     },
     "publish": {
       "provider": "github",
@@ -93,15 +105,14 @@
     },
     "afterPack": "scripts/afterPack.cjs"
   },
-  "dependencies": {},
   "devDependencies": {
     "@playwright/test": "^1.60.0",
     "@types/electron": "^1.4.38",
     "@types/node": "^25.5.0",
     "@vicons/ionicons5": "^0.13.0",
+    "@vitejs/plugin-vue": "^5.2.4",
     "@vitest/coverage-v8": "^4.1.7",
     "@vitest/ui": "^4.1.7",
-    "@vitejs/plugin-vue": "^5.2.4",
     "@vue/test-utils": "^2.4.10",
     "concurrently": "^9.2.1",
     "electron": "^38.3.0",
@@ -111,10 +122,12 @@
     "electron-updater": "^6.6.2",
     "electron-vite": "^5.0.0",
     "express": "^5.1.0",
+    "extract-zip": "^2.0.1",
     "happy-dom": "^20.9.0",
     "lucide-vue-next": "^1.0.0",
     "naive-ui": "^2.44.1",
     "pinia": "^3.0.3",
+    "tar": "^6.2.1",
     "typescript": "^5.9.3",
     "vite": "^6.4.1",
     "vitest": "^4.1.7",

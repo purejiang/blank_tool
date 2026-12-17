@@ -21,6 +21,13 @@ test('IPC channels 包含配置相关契约', async () => {
   assert.match(content, /showSystemNotification:\s*\{\s*name:\s*'show-system-notification'/)
 })
 
+test('IPC channels 包含运行时下载通道', async () => {
+  const content = await readFile(channelsPath, 'utf8')
+  assert.match(content, /getRuntimeStatus:\s*\{\s*name:\s*'get-runtime-status'/)
+  assert.match(content, /runtimeEnsure:\s*\{\s*name:\s*'runtime-ensure'/)
+  assert.match(content, /runtimeStatus:\s*\{\s*name:\s*'runtime-status'/)
+})
+
 test('共享路径配置包含主进程关键键名', async () => {
   const content = await readFile(pathConfigPath, 'utf8')
   assert.match(content, /export const PATH_CONFIG_DEFAULTS/)

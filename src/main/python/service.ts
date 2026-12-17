@@ -12,9 +12,18 @@ import { getBaseDir, resolveServerPath, resolvePythonExecutable } from './paths'
 import { buildBackendEnv, RUNTIME_OVERRIDE_KEYS } from './backendEnv';
 import { createStderrCapturer } from './stderrCapture';
 import { isProcessWritable } from './processHealth';
+import { ensureRequiredRuntime } from '../runtime/manager';
 
 export async function startPythonService(): Promise<ChildProcessWithoutNullStreams | null> {
   if (getIsAppQuitting()) {
+    return null;
+  }
+  // 首次启动 / 版本升级后可能需要下载运行时（见 runtime.manifest.json）；
+  // 后端依赖 Python 运行时，必须在 spawn 之前就绪。
+  try {
+    await ensureRequiredRuntime();
+  } catch (e) {
+    log.error('准备运行时失败:', e);
     return null;
   }
   const baseDir = getBaseDir();

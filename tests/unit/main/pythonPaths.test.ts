@@ -18,7 +18,16 @@ import path from 'node:path'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 
-vi.mock('electron', () => ({ app: { isPackaged: false } }))
+vi.mock('electron', async () => {
+  const os = await import('node:os')
+  const path = await import('node:path')
+  return {
+    app: {
+      isPackaged: false,
+      getPath: () => path.join(os.tmpdir(), 'bt-paths-home'),
+    },
+  }
+})
 vi.mock('electron-log', () => ({
   default: { info: () => undefined, warn: () => undefined, error: () => undefined },
 }))
@@ -37,9 +46,13 @@ let base = ''
 
 beforeAll(() => {
   base = mkdtempSync(path.join(tmpdir(), 'bt-paths-'))
+  // Windows 的 getAppLocalDataPath 走 LOCALAPPDATA；隔离掉真实用户目录，
+  // 避免本机已下载的 runtime/ 影响「回退到系统解释器」等用例。
+  vi.stubEnv('LOCALAPPDATA', path.join(tmpdir(), 'bt-paths-localappdata'))
 })
 
 afterAll(() => {
+  vi.unstubAllEnvs()
   try { rmSync(base, { recursive: true, force: true }) } catch { /* windows lock */ }
 })
 

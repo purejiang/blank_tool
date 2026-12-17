@@ -3,6 +3,7 @@ import { setupAppConfigHandlers } from './configHandlers';
 import { setupCommandHandlers } from './commandHandlers';
 import { setupElectronHandlers } from './electronHandlers';
 import { setupUpdateHandlers } from './updateHandlers';
+import { setupRuntimeHandlers } from './runtimeHandlers';
 import appStore from '../stores/appStore';
 
 export function setupAllHandlers(
@@ -12,6 +13,7 @@ export function setupAllHandlers(
     setupAppConfigHandlers();
     setupElectronHandlers();
     setupUpdateHandlers();
+    setupRuntimeHandlers(ensurePythonProcess);
 
     // Per-request timeout (ms), read dynamically so settings-page changes
     // take effect without restart. `timeout` is in seconds (settings page,

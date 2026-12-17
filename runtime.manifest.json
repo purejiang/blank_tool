@@ -1,0 +1,156 @@
+{
+  "$comment": "运行时组件清单。按平台列出启动时自动下载的组件；可自行增删组件、修改 version / url / sha256。字段说明见 docs/RUNTIME_MANIFEST.md。",
+  "platforms": {
+    "win": [
+      {
+        "id": "python",
+        "name": "Python",
+        "version": "3.12.16+20261215",
+        "required": true,
+        "format": "tar.gz",
+        "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-x86_64-pc-windows-msvc-install_only.tar.gz",
+        "sha256": "b5bd28026facbca690b9bd546d98e638a1fa9351298de0896f0d31073c4e7a81",
+        "extract": { "to": "python", "strip": 1 }
+      },
+      {
+        "id": "jre",
+        "name": "JDK (Temurin 21)",
+        "version": "21.0.13.1+2",
+        "format": "zip",
+        "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jdk_x64_windows_hotspot_21.0.13.1_2.zip",
+        "sha256": "bbebea1469996b276683c9299c227b294f85c847039c82633218186a4ad4fbf2",
+        "extract": { "to": "jre", "strip": 1 }
+      },
+      {
+        "id": "adb",
+        "name": "adb (platform-tools)",
+        "version": "37.0.4",
+        "format": "zip",
+        "url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-win.zip",
+        "sha256": "03970b47fa3fa4115287c1ed1a47226bbee4d7af467abf42b31ddcdbac02722a",
+        "files": [
+          { "from": "platform-tools/adb.exe", "to": "adb/adb.exe" },
+          { "from": "platform-tools/AdbWinApi.dll", "to": "adb/AdbWinApi.dll" },
+          { "from": "platform-tools/AdbWinUsbApi.dll", "to": "adb/AdbWinUsbApi.dll" }
+        ]
+      },
+      {
+        "id": "build-tools",
+        "name": "Android build-tools",
+        "version": "35.0.0",
+        "format": "zip",
+        "url": "https://dl.google.com/android/repository/build-tools_r35_windows.zip",
+        "sha256": "5753c679a1b90bcf6fbc9945a2ce39dfb9e74f1df0831a1e1866ae5b594326f0",
+        "files": [
+          { "from": "android-15/aapt2.exe", "to": "aapt/aapt2.exe" },
+          { "from": "android-15/zipalign.exe", "to": "android/zipalign.exe" },
+          { "from": "android-15/lib/apksigner.jar", "to": "android/apksigner.jar" }
+        ]
+      },
+      {
+        "id": "platform",
+        "name": "Android platform (android.jar)",
+        "version": "35",
+        "format": "zip",
+        "url": "https://dl.google.com/android/repository/platform-35_r02.zip",
+        "sha256": "0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0",
+        "files": [
+          { "from": "android-35/android.jar", "to": "android/android.jar" }
+        ]
+      },
+      {
+        "id": "apktool",
+        "name": "Apktool",
+        "version": "2.12.1",
+        "format": "file",
+        "url": "https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar",
+        "sha256": "66cf4524a4a45a7f56567d08b2c9b6ec237bcdd78cee69fd4a59c8a0243aeafa",
+        "dest": "apktool/apktool.jar"
+      },
+      {
+        "id": "bundletool",
+        "name": "bundletool",
+        "version": "1.18.2",
+        "format": "file",
+        "url": "https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar",
+        "sha256": "378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584",
+        "dest": "bundletool/bundletool.jar"
+      }
+    ],
+    "mac": [
+      {
+        "id": "python",
+        "name": "Python",
+        "version": "3.12.16+20261215",
+        "required": true,
+        "format": "tar.gz",
+        "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-apple-darwin-install_only.tar.gz",
+        "sha256": "8f49cf65aeaf5f9e412ba809c8fd298bdd062e51995dcbe68fc566d70495ead4",
+        "extract": { "to": "python", "strip": 1 }
+      },
+      {
+        "id": "jre",
+        "name": "JDK (Temurin 21)",
+        "version": "21.0.2+13",
+        "format": "tar.gz",
+        "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.2%2B13/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.2_13.tar.gz",
+        "sha256": "57d9e0f0e8639f9f2fb1837518fd83043f23953ff69a677f885aa060994d0c19",
+        "extract": { "to": "jre", "strip": 2, "from": "Home" }
+      },
+      {
+        "id": "adb",
+        "name": "adb (platform-tools)",
+        "version": "37.0.4",
+        "format": "zip",
+        "url": "https://dl.google.com/android/repository/platform-tools_r37.0.4-darwin.zip",
+        "sha256": "afc79bd65189cd57bbd55ee86cecbf5ceac7df986eb44c089fe20b2797112045",
+        "files": [
+          { "from": "platform-tools/adb", "to": "adb/adb" }
+        ]
+      },
+      {
+        "id": "build-tools",
+        "name": "Android build-tools",
+        "version": "35.0.0",
+        "format": "zip",
+        "url": "https://dl.google.com/android/repository/build-tools_r35_macosx.zip",
+        "sha256": "530cdbd1ec315e1477624d7ed2f0f2962108d69f36eddba5894cef9ea2cedb48",
+        "files": [
+          { "from": "android-15/aapt2", "to": "aapt/aapt2" },
+          { "from": "android-15/zipalign", "to": "android/zipalign" },
+          { "from": "android-15/lib/apksigner.jar", "to": "android/apksigner.jar" }
+        ]
+      },
+      {
+        "id": "platform",
+        "name": "Android platform (android.jar)",
+        "version": "35",
+        "format": "zip",
+        "url": "https://dl.google.com/android/repository/platform-35_r02.zip",
+        "sha256": "0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0",
+        "files": [
+          { "from": "android-35/android.jar", "to": "android/android.jar" }
+        ]
+      },
+      {
+        "id": "apktool",
+        "name": "Apktool",
+        "version": "2.12.1",
+        "format": "file",
+        "url": "https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar",
+        "sha256": "66cf4524a4a45a7f56567d08b2c9b6ec237bcdd78cee69fd4a59c8a0243aeafa",
+        "dest": "apktool/apktool.jar"
+      },
+      {
+        "id": "bundletool",
+        "name": "bundletool",
+        "version": "1.18.2",
+        "format": "file",
+        "url": "https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar",
+        "sha256": "378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584",
+        "dest": "bundletool/bundletool.jar"
+      }
+    ],
+    "linux": []
+  }
+}

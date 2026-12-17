@@ -25,3 +25,4 @@ export const initializeStores = async () => {
 export { useAppConfigStore, useDeviceStore, useToolStore, useSystemStore }
 export { useTaskStore } from './taskStore'
 export { useUpdateStore } from './updateStore'
+export { useRuntimeStore } from './runtimeStore'

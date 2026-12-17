@@ -31,13 +31,18 @@ async function main() {
   console.log('[build] Generating theme CSS...');
   execSync(`"${process.execPath}" scripts/generate-theme-css.mjs`, { cwd: root, stdio: 'inherit' });
 
-  // Step 1: Preflight —— 打包版会把 runtime/ 作为 extraResources 塞进安装包，
+  // Step 1: Preflight —— mac/linux 打包版会把 runtime/ 作为 extraResources 塞进安装包，
   // 缺任何一个二进制，装到用户机器上才会发现（后端/工具起不来）。这里先拦。
-  console.log('[build] Checking runtime assets...');
-  execSync(`"${process.execPath}" scripts/check-runtime.mjs --platform=${platform}`, {
-    cwd: root,
-    stdio: 'inherit'
-  });
+  // Windows 版不内嵌 runtime：首次启动按 runtime.manifest.json 自动下载，故跳过此检查。
+  if (platform !== 'win') {
+    console.log('[build] Checking runtime assets...');
+    execSync(`"${process.execPath}" scripts/check-runtime.mjs --platform=${platform}`, {
+      cwd: root,
+      stdio: 'inherit'
+    });
+  } else {
+    console.log('[build] Skipping bundled runtime check (Windows downloads runtime on first launch)');
+  }
 
   // Step 2: Build main + preload + renderer (electron-vite)
   console.log('[build] Building Vite...');

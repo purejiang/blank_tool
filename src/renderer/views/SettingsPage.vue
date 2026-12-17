@@ -131,33 +131,81 @@
       </n-card>
       </section>
 
-      <!-- Local runtimes: Java / Python / Node (version + path, path editable) -->
+      <!-- Runtime components: list rows expandable into their runtimes / tools -->
       <section v-show="activePanel === 'runtime'">
       <div class="panel-sec app-subhead app-subhead--sm app-subhead--dim">
-        <n-icon size="14"><Cpu /></n-icon>
-        <span>{{ t('settings.localRuntimes') }}</span>
+        <n-icon size="14"><Download /></n-icon>
+        <span>{{ t('runtime.sectionTitle') }}</span>
+        <span v-if="runtimeBackgroundSummary" class="rt-summary">{{ runtimeBackgroundSummary }}</span>
       </div>
       <n-card :bordered="false" class="settings-card">
-        <div class="path-list">
-          <PathRow
-            v-for="row in runtimeRows"
-            :key="row.key"
-            :label="row.label"
-            :path="row.path"
-            :placeholder="t('settings.runtimeUnknown')"
-            :hint="row.hint"
-            :exists="pathExists['runtime:' + row.key]"
-            editable
-            :overridden="row.overridden"
-            @edit="handleBrowseRuntime(row)"
-            @reset="handleResetRuntime(row)"
-          >
-            <template #badge>
-              <span class="path-badge" :class="row.version ? 'is-ok' : 'is-missing'">
-                {{ row.version || t('settings.runtimeUnknown') }}
-              </span>
-            </template>
-          </PathRow>
+        <div v-if="envGroups.length === 0" class="rt-empty">{{ t('runtime.bundledHint') }}</div>
+        <div v-else class="rt-list">
+          <div v-for="g in envGroups" :key="g.id" class="env-group">
+            <!-- 组件行：名称/版本 + 状态/安装路径；折叠按钮在右侧 -->
+            <div class="env-head" @click="toggleEnvGroup(g.id)">
+              <div class="env-head-main">
+                <div class="rt-row-head">
+                  <span class="rt-name">{{ g.name }}</span>
+                  <span class="rt-version">{{ g.version }}</span>
+                  <span class="rt-state" :class="'is-' + g.state">{{ g.stateLabel }}</span>
+                </div>
+                <div v-if="g.installPath" class="env-install-path" :title="g.installPath">{{ g.installPath }}</div>
+                <div v-if="g.state === 'downloading' || g.state === 'extracting'" class="rt-track">
+                  <div class="rt-fill" :style="{ width: Math.max(0, Math.min(100, g.percent)) + '%' }"></div>
+                </div>
+                <div v-if="g.state === 'failed' && g.error" class="rt-error" :title="g.error">{{ g.error }}</div>
+              </div>
+              <button type="button" class="env-toggle" :aria-expanded="!!envExpanded[g.id]" @click.stop="toggleEnvGroup(g.id)">
+                <n-icon size="14" class="fold-caret" :class="{ 'is-open': envExpanded[g.id] }"><ChevronRight /></n-icon>
+              </button>
+            </div>
+
+            <!-- 展开：归属该组件的运行时 / 工具 -->
+            <div v-show="envExpanded[g.id]" class="env-detail">
+              <template v-if="g.runtimes.length > 0">
+                <div class="dep-sub-head app-subhead app-subhead--sm app-subhead--muted">{{ t('runtime.runtimeGroup') }}</div>
+                <div class="path-list">
+                  <PathRow
+                    v-for="r in g.runtimes" :key="'rt-' + r.key"
+                    :label="r.label" :path="r.path" :placeholder="t('settings.runtimeUnknown')"
+                    :hint="r.hint" :exists="r.exists" editable :overridden="r.overridden"
+                    @edit="handleBrowseRuntime(r.row)" @reset="handleResetRuntime(r.row)"
+                  >
+                    <template #badge>
+                      <span class="path-badge" :class="r.version ? 'is-ok' : 'is-missing'">
+                        {{ r.version || t('settings.runtimeUnknown') }}
+                      </span>
+                    </template>
+                  </PathRow>
+                </div>
+              </template>
+
+              <template v-if="g.tools.length > 0 || g.androidJar">
+                <div class="dep-sub-head app-subhead app-subhead--sm app-subhead--muted">{{ t('runtime.toolGroup') }}</div>
+                <div class="path-list">
+                  <PathRow
+                    v-for="tool in g.tools" :key="'tool-' + tool.name"
+                    :label="tool.name" label-mono :path="tool.path" :placeholder="t('settings.runtimeUnknown')"
+                    :exists="tool.exists" editable :editing="tool.editing" :overridden="tool.overridden"
+                    :reset-loading="tool.resetLoading" :edit-title="t('settings.selectToolPath')"
+                    @edit="handleBrowseToolPath(tool.name)" @reset="handleResetToolPath(tool.name)"
+                  >
+                    <template #badge>
+                      <span class="path-badge" :class="{ 'is-missing': !tool.version }">
+                        {{ tool.version || t('common.unknown') }}
+                      </span>
+                    </template>
+                  </PathRow>
+                  <PathRow
+                    v-if="g.androidJar"
+                    :label="t('runtime.androidJar')" label-mono
+                    :path="g.installPath || ''" :placeholder="t('settings.runtimeUnknown')"
+                  />
+                </div>
+              </template>
+            </div>
+          </div>
         </div>
       </n-card>
       </section>
@@ -190,43 +238,6 @@
             placeholder=".\backend"
             :exists="pathExists['server']"
           />
-        </div>
-      </n-card>
-      </section>
-
-      <!-- Tools & dependencies: built-in tools（自动化组件已迁到自动化页的运行配置） -->
-      <section v-show="activePanel === 'runtime'">
-      <div class="panel-sec app-subhead app-subhead--sm app-subhead--dim">
-        <n-icon size="14"><Wrench /></n-icon>
-        <span>{{ t('settings.dependencies') }}</span>
-      </div>
-      <n-card :bordered="false" class="settings-card">
-
-        <div class="dep-sub-head app-subhead app-subhead--sm app-subhead--muted">{{ t('settings.builtinTools') }}</div>
-        <div class="path-list">
-          <PathRow
-            v-for="tool in toolList"
-            :key="tool.name"
-            :label="tool.name"
-            label-mono
-            :path="toolPaths[tool.name] || tool.defaultPath"
-            :placeholder="t('settings.runtimeUnknown')"
-            :exists="pathExists['tool:' + tool.name]"
-            editable
-            :editing="validatingTool === tool.name"
-            :overridden="!!customPathOverrides[tool.name]"
-            :reset-loading="resettingTool === tool.name"
-            :edit-title="t('settings.selectToolPath')"
-            @edit="handleBrowseToolPath(tool.name)"
-            @reset="handleResetToolPath(tool.name)"
-          >
-            <!-- 版本来自工具探测（tool.version）；原先只有关于页展示过 -->
-            <template #badge>
-              <span class="path-badge" :class="{ 'is-missing': !tool.version }">
-                {{ tool.version || t('common.unknown') }}
-              </span>
-            </template>
-          </PathRow>
         </div>
       </n-card>
       </section>
@@ -470,13 +481,14 @@
 import { ref, reactive, computed, onMounted, onBeforeUnmount, inject, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NIcon, NButton, useDialog } from 'naive-ui'
-import { Trash2, RefreshCw, Cpu, Monitor, Layers, Settings2, HardDrive, CheckCircle, Wrench, Key, Plus, Edit, AlertCircle, Archive, FileText, FolderArchive, History, Server, Palette, Info } from 'lucide-vue-next'
+import { Trash2, RefreshCw, Cpu, Monitor, Layers, Settings2, HardDrive, CheckCircle, Wrench, Key, Plus, Edit, AlertCircle, Archive, FileText, FolderArchive, History, Server, Palette, Info, Download, ChevronRight } from 'lucide-vue-next'
 import serviceManager from '@services/ServiceManager'
 import { log, setLogLevel } from '@utils/logger'
 import { formatBytes } from '@utils/format'
 import { handleNavKeydown } from '@utils/navKeys'
 import { useNotification } from '@composables/useNotification'
-import { useSystemStore, useToolStore, useUpdateStore } from '@stores/index'
+import { useRuntimeStore, useSystemStore, useToolStore, useUpdateStore } from '@stores/index'
+import type { RuntimeComponentStatus } from '../../shared/runtime/types'
 import { useBackendHealthStore } from '@stores/backendHealthStore'
 import { storeToRefs } from 'pinia'
 import { useSignatureStore } from '@stores/signatureStore'
@@ -611,6 +623,7 @@ const _PANEL_KEYS = ['general', 'signing', 'runtime', 'storage', 'about']
 const _storedPanel = localStorage.getItem('bt:settingsPanel')
 const activePanel = ref(_storedPanel && _PANEL_KEYS.includes(_storedPanel) ? _storedPanel : 'general')
 watch(activePanel, (v) => { try { localStorage.setItem('bt:settingsPanel', v) } catch {} })
+
 const navItems = computed(() => [
   { key: 'general', label: t('settings.navGeneral'), icon: Palette },
   { key: 'signing', label: t('settings.navSigning'), icon: Key },
@@ -779,6 +792,110 @@ const runtimeRows = computed<RuntimeRow[]>(() => [
     hint: t('settings.runtimeRecordOnly')
   }
 ])
+
+// ---------------- runtime components (auto-downloaded) ----------------
+const runtimeStore = useRuntimeStore()
+const runtimeStatus = computed(() => runtimeStore.status)
+const runtimeComponents = computed(() => runtimeStore.components)
+
+const runtimeBackgroundSummary = computed(() => {
+  const status = runtimeStatus.value
+  if (!status?.backgroundActive) return ''
+  const bg = runtimeComponents.value.filter((c) => !c.required)
+  const total = bg.length
+  if (total === 0) return ''
+  const done = bg.filter((c) => c.state === 'installed').length
+  const active = bg.find((c) => c.state === 'downloading' || c.state === 'extracting')
+  const fraction = done + (active ? Math.max(0, Math.min(1, (active.percent || 0) / 100)) : 0)
+  const percent = Math.round((fraction / total) * 100)
+  return t('runtime.backgroundSummary', { percent })
+})
+
+function runtimeStateLabel(comp: RuntimeComponentStatus) {
+  switch (comp.state) {
+    case 'downloading':
+      return `${t('runtime.stateDownloading')} ${Math.round(comp.percent || 0)}%`
+    case 'extracting':
+      return t('runtime.stateExtracting')
+    case 'installed':
+      return t('runtime.stateInstalled')
+    case 'failed':
+      return t('runtime.stateFailed')
+    default:
+      return t('runtime.statePending')
+  }
+}
+
+// ---------------- 组件 → 运行时/工具 归属映射（运行环境页展示用） ----------------
+// 组件 id → 运行时行 key 列表 + 工具 name 列表。Node.js 无对应组件，作为虚拟行补在末尾。
+const COMPONENT_RUNTIMES: Record<string, string[]> = {
+  python: ['python'],
+  jre: ['java'],
+  node: ['node'],
+}
+const COMPONENT_TOOLS: Record<string, string[]> = {
+  jre: ['jarsigner'],
+  adb: ['adb'],
+  'build-tools': ['aapt', 'zipalign', 'apksigner'],
+  apktool: ['apktool'],
+  bundletool: ['bundletool'],
+}
+// 每个组件行要展示的运行时行（含版本/路径/可编辑状态）
+interface EnvRuntime { key: string; label: string; version: string; path: string; hint: string; exists: boolean; overridden: boolean; row: RuntimeRow }
+interface EnvTool { name: string; version: string; path: string; exists: boolean; overridden: boolean; editing: boolean; resetLoading: boolean }
+interface EnvGroup {
+  id: string; name: string; version: string; state: string; stateLabel: string;
+  percent: number; error?: string; installPath?: string; bundled: boolean;
+  runtimes: EnvRuntime[]; tools: EnvTool[]; androidJar: boolean;
+}
+const runtimeRowByKey = computed(() => new Map(runtimeRows.value.map((r) => [r.key, r])))
+const toolByName = computed(() => new Map(toolList.value.map((t) => [t.name, t])))
+
+const envGroups = computed<EnvGroup[]>(() => {
+  const groups: EnvGroup[] = runtimeComponents.value.map((comp) => {
+    const runtimes: EnvRuntime[] = (COMPONENT_RUNTIMES[comp.id] || [])
+      .map((key) => runtimeRowByKey.value.get(key))
+      .filter((row): row is RuntimeRow => !!row)
+      .map((row) => ({
+        key: row.key, label: row.label, version: row.version, path: row.path, hint: row.hint,
+        exists: pathExists['runtime:' + row.key] === true, overridden: row.overridden, row,
+      }))
+    const tools: EnvTool[] = (COMPONENT_TOOLS[comp.id] || [])
+      .map((name) => toolByName.value.get(name))
+      .filter((tool) => !!tool)
+      .map((tool) => ({
+        name: tool.name, version: tool.version, path: toolPaths[tool.name] || tool.defaultPath,
+        exists: pathExists['tool:' + tool.name] === true, overridden: !!customPathOverrides[tool.name],
+        editing: validatingTool.value === tool.name, resetLoading: resettingTool.value === tool.name,
+      }))
+    return {
+      id: comp.id, name: comp.name, version: comp.version, state: comp.state,
+      stateLabel: runtimeStateLabel(comp), percent: comp.percent || 0, error: comp.error,
+      installPath: comp.installPath, bundled: false, runtimes, tools,
+      androidJar: comp.id === 'platform',
+    }
+  })
+  // Node.js 无对应组件：补一个虚拟行（内置、无下载状态），展示 Node 运行时
+  const nodeRow = runtimeRowByKey.value.get('node')
+  if (nodeRow) {
+    groups.push({
+      id: 'node', name: nodeRow.label, version: nodeRow.version, state: 'installed',
+      stateLabel: t('runtime.nodeBundled'), percent: 100, installPath: nodeRow.path,
+      bundled: true,
+      runtimes: [{
+        key: nodeRow.key, label: nodeRow.label, version: nodeRow.version, path: nodeRow.path,
+        hint: nodeRow.hint, exists: pathExists['runtime:node'] === true,
+        overridden: nodeRow.overridden, row: nodeRow,
+      }],
+      tools: [], androidJar: false,
+    })
+  }
+  return groups
+})
+
+// 每个组件行的展开状态（按组件 id）
+const envExpanded = reactive<Record<string, boolean>>({})
+const toggleEnvGroup = (id: string) => { envExpanded[id] = !envExpanded[id] }
 
 async function handleBrowseRuntime(row: RuntimeRow) {
   try {
@@ -1101,6 +1218,9 @@ watch(
    下边距 10px 让「分区小标题」和它自己的卡片成为一组；组与组之间由 .settings-panel
    的 14px gap 负责 —— 这样三层节奏（面板标题 / 分区标题 / 卡片）才一致。 */
 .panel-sec { gap: 6px; margin-bottom: 10px; }
+/* 组件行右侧折叠箭头 */
+.fold-caret { display: inline-flex; transition: transform 0.15s ease; }
+.fold-caret.is-open { transform: rotate(90deg); }
 .settings-card { background: var(--app-card-bg); border-radius: 10px; }
 /* 卡片内的工具栏行：左侧统计文案，右侧操作按钮 */
 .card-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
@@ -1137,6 +1257,80 @@ watch(
 .storage-row-label { font-size: var(--app-font-size-md); font-weight: 600; color: var(--app-text-primary); }
 .storage-row-sub { font-size: var(--app-font-size-xs); color: var(--app-text-muted); margin-top: 1px; }
 /* local service (version / status / directory) —— 路径行由 PathRow 渲染，前两行对齐同一内距 */
+.rt-summary {
+  margin-left: auto;
+  font-size: var(--app-font-size-xs);
+  color: var(--app-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.rt-empty { padding: 8px 6px; font-size: var(--app-font-size-sm); color: var(--app-text-muted); }
+.rt-list { display: flex; flex-direction: column; }
+.rt-row { padding: 8px 6px; }
+.rt-row + .rt-row { border-top: 1px solid var(--app-card-border); }
+.rt-row-main { min-width: 0; }
+.rt-row-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rt-name {
+  font-size: var(--app-font-size-md);
+  font-weight: 600;
+  color: var(--app-text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rt-version {
+  font-family: var(--app-font-mono);
+  font-size: var(--app-font-size-xs);
+  color: var(--app-text-muted);
+  white-space: nowrap;
+}
+.rt-state {
+  margin-left: auto;
+  font-size: var(--app-font-size-xs);
+  color: var(--app-text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rt-state.is-installed { color: var(--app-green); }
+.rt-state.is-failed { color: var(--app-red); }
+.rt-state.is-downloading, .rt-state.is-extracting { color: var(--app-yellow); }
+.rt-track {
+  margin-top: 6px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--app-progress-rail);
+  overflow: hidden;
+}
+.rt-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--app-green);
+  transition: width 0.2s ease;
+}
+/* 「运行环境」组件行 + 右侧子折叠 + 展开后的运行时/工具 */
+.env-group + .env-group { border-top: 1px solid var(--app-card-border); }
+.env-head { display: flex; align-items: flex-start; gap: 8px; padding: 8px 6px; cursor: pointer; }
+.env-head:hover { background: var(--app-hover-bg, transparent); }
+.env-head-main { flex: 1; min-width: 0; }
+.env-toggle {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 20px; height: 20px; margin-top: 1px; padding: 0; border: 0; background: none;
+  color: var(--app-text-muted); cursor: pointer;
+}
+.env-toggle:hover { color: var(--app-text-primary); }
+.env-install-path {
+  margin-top: 4px; font-size: var(--app-font-size-xs); color: var(--app-text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.env-detail { padding: 0 6px 10px 6px; }
+.rt-error {
+  margin-top: 4px;
+  font-size: var(--app-font-size-xs);
+  color: var(--app-red);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .svc-row { display: flex; align-items: center; gap: 12px; padding: 9px 6px; }
 .svc-label { font-size: var(--app-font-size-md); color: var(--app-text-muted); min-width: 88px; }
 .svc-value { display: flex; align-items: center; gap: 6px; font-size: var(--app-font-size-md); color: var(--app-text-secondary); }

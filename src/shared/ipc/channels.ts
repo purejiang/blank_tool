@@ -50,6 +50,12 @@ export const IPC_CHANNELS = {
   getBackendHealth: { name: 'get-backend-health', direction: 'renderer-to-main' },
   readElectronLogTail: { name: 'read-electron-log-tail', direction: 'renderer-to-main', payload: '{ lines: number }' },
 
+  // Runtime download — Renderer → Main
+  getRuntimeStatus: { name: 'get-runtime-status', direction: 'renderer-to-main' },
+  runtimeEnsure: { name: 'runtime-ensure', direction: 'renderer-to-main' },
+  // Runtime download — Main → Renderer
+  runtimeStatus: { name: 'runtime-status', direction: 'main-to-renderer', payload: 'RuntimeStatusSnapshot' },
+
   // Update — Renderer → Main
   checkForUpdates: { name: 'check-for-updates', direction: 'renderer-to-main' },
   downloadUpdate: { name: 'download-update', direction: 'renderer-to-main' },

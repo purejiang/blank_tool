@@ -4,11 +4,12 @@ import type { GlobalTheme } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import serviceManager from '@services/ServiceManager'
 import { registerServices } from '../services/registry'
-import { useAppConfigStore, useSystemStore, useToolStore } from '@stores/index'
+import { useAppConfigStore, useRuntimeStore, useSystemStore, useToolStore } from '@stores/index'
 import unifiedApi from '../api/unifiedApi'
 import { log, setLogLevel, _setRingPusher } from '@utils/logger'
 import { useRendererLogStore } from '@stores/rendererLogStore'
 import { setMaxConcurrent } from '@services/TaskExecutionService'
+import type { RuntimeStatusSnapshot } from '../../shared/runtime/types'
 
 // Tool probing is worth waiting for — every page needs it — but it is not
 // worth hanging the splash on. Past this point the app opens with whatever the
@@ -29,6 +30,53 @@ export function useAppBootstrap(currentTheme: Ref<GlobalTheme | null>) {
 
   let timerInterval: ReturnType<typeof setInterval> | null = null
   let startTime = 0
+
+  function applyRuntimeSnapshot(
+    snapshot: RuntimeStatusSnapshot | null | undefined,
+    baseWeight: number,
+    stageWeight: number
+  ) {
+    if (!snapshot || snapshot.phase === 'error') return
+    const cur = snapshot.current
+    if (cur && !cur.background) {
+      const pct = Math.max(0, Math.min(100, Number(cur.percent) || 0))
+      progress.value = Math.round(baseWeight + (stageWeight * pct) / 100)
+      const name = cur.name || cur.id
+      step.value = snapshot.phase === 'extracting'
+        ? t('app.runtimeExtracting', { name })
+        : t('app.runtimeDownloading', { name, percent: pct })
+    } else if (snapshot.phase !== 'ready') {
+      step.value = t('app.loadingRuntime')
+    }
+  }
+
+  /**
+   * 等待运行时准备完成（首次启动会下载 runtime.manifest.json 里的必需组件）。
+   * 旧 preload 没有该 API 时直接跳过，保持原有行为。
+   */
+  async function waitForRuntime(baseWeight: number, stageWeight: number): Promise<void> {
+    const api = window.electronAPI as any
+    if (typeof api?.runtimeEnsure !== 'function') return
+    let unsubscribe: (() => void) | null = null
+    if (typeof api.onRuntimeStatus === 'function') {
+      unsubscribe = api.onRuntimeStatus((snapshot: RuntimeStatusSnapshot) => {
+        applyRuntimeSnapshot(snapshot, baseWeight, stageWeight)
+      })
+    }
+    try {
+      step.value = t('app.loadingRuntime')
+      if (typeof api.getRuntimeStatus === 'function') {
+        try { applyRuntimeSnapshot(await api.getRuntimeStatus(), baseWeight, stageWeight) } catch { /* ignore */ }
+      }
+      const final = await api.runtimeEnsure() as RuntimeStatusSnapshot | undefined
+      if (final?.phase === 'error') {
+        const detail = final.error ? `: ${final.error}` : ''
+        throw new Error(`${t('app.runtimePrepareFailed')}${detail}`)
+      }
+    } finally {
+      if (unsubscribe) unsubscribe()
+    }
+  }
 
   function createErrorHandler() {
     return (err: Error, _instance: unknown, info: string) => {
@@ -202,6 +250,7 @@ export function useAppBootstrap(currentTheme: Ref<GlobalTheme | null>) {
   async function initializeApplication() {
     log.debug('应用初始化开始')
     startTimer()
+    void useRuntimeStore().init()
     try {
       error.value = ''
 
@@ -212,11 +261,15 @@ export function useAppBootstrap(currentTheme: Ref<GlobalTheme | null>) {
 
       const initTasks = [
         {
-          key: 'services', name: t('app.loadingServices'),
-          task: initializeServices, weight: 40, critical: true,
+          key: 'runtime', name: t('app.loadingRuntime'), weight: 25, critical: true,
+          task: () => waitForRuntime(0, 25),
         },
         {
-          key: 'config', name: t('app.loadingConfig'), weight: 30, critical: true,
+          key: 'services', name: t('app.loadingServices'),
+          task: initializeServices, weight: 25, critical: true,
+        },
+        {
+          key: 'config', name: t('app.loadingConfig'), weight: 20, critical: true,
           task: async () => {
             probePromise = startToolProbe()
             await loadApplicationData()
