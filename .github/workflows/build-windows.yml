@@ -39,7 +39,9 @@ jobs:
         run: npm ci
 
       - name: Build Windows installer
-        run: npm run build:win
+        # package.json 的 build.publish 指向 GitHub，electron-builder 在 CI 上会默认
+        # 尝试发布（缺 GH_TOKEN 直接失败）。这里构建不发布，产物走 Artifacts。
+        run: npm run build:win -- --publish never
 
       - name: Upload installer artifacts
         uses: actions/upload-artifact@v4
