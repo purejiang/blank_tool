@@ -31,6 +31,8 @@ import { downloadToFile, fetchTextFromUrl } from './downloader';
 export const RUNTIME_MANIFEST_FILENAME = 'runtime.manifest.json';
 
 const EMIT_INTERVAL_MS = 100;
+/** 网速采样窗口：间隔内的字节增量 / 时间差，避免逐块抖动的瞬时值 */
+const SPEED_SAMPLE_MS = 500;
 
 let status: RuntimeStatusSnapshot = {
   phase: 'idle',
@@ -231,19 +233,30 @@ async function installComponent(
   else updateStatus({ phase: 'downloading', current: baseCurrent }, true);
   patchComponent(
     component.id,
-    { state: 'downloading', percent: 0, received: undefined, total: undefined, error: undefined },
+    { state: 'downloading', percent: 0, received: undefined, total: undefined, speed: undefined, error: undefined },
     true
   );
 
   log.info(`[runtime] Downloading ${component.id}@${component.version}: ${component.url}`);
+  let sampleAt = Date.now();
+  let sampleReceived = 0;
+  let speed = 0;
   try {
     await downloadToFile({
       url: component.url,
       destPath: archivePath,
       sha256: component.sha256,
       onProgress: (received, total) => {
+        const now = Date.now();
+        const elapsed = now - sampleAt;
+        if (elapsed >= SPEED_SAMPLE_MS) {
+          const instant = ((received - sampleReceived) * 1000) / elapsed;
+          speed = speed > 0 ? Math.round((speed + instant) / 2) : Math.round(instant);
+          sampleAt = now;
+          sampleReceived = received;
+        }
         const percent = total > 0 ? Math.min(99, Math.floor((received / total) * 100)) : 0;
-        const sizeFields = { received, total: total || undefined };
+        const sizeFields = { received, total: total || undefined, speed: speed > 0 ? speed : undefined };
         status = {
           ...status,
           current: status.current && status.current.id === component.id
@@ -260,7 +273,7 @@ async function installComponent(
 
     if (background) updateStatus({ current: { ...baseCurrent, percent: 100 } }, true);
     else updateStatus({ phase: 'extracting', current: { ...baseCurrent, percent: 100 } }, true);
-    patchComponent(component.id, { state: 'extracting', percent: 100 }, true);
+    patchComponent(component.id, { state: 'extracting', percent: 100, speed: undefined }, true);
 
     await installComponentArchive(archivePath, component, runtimeRoot, workDir);
     try { fs.rmSync(archivePath, { force: true }); } catch { /* ignore */ }
@@ -273,14 +286,14 @@ async function installComponent(
     updateStatus({ current: undefined }, true);
     patchComponent(
       component.id,
-      { state: 'installed', percent: 100, error: undefined, installPath: componentInstallPath(component, runtimeRoot) },
+      { state: 'installed', percent: 100, speed: undefined, error: undefined, installPath: componentInstallPath(component, runtimeRoot) },
       true
     );
   } catch (err) {
     try { fs.rmSync(archivePath, { force: true }); } catch { /* ignore */ }
     const message = err instanceof Error ? err.message : String(err);
     updateStatus({ current: undefined }, true);
-    patchComponent(component.id, { state: 'failed', error: message, percent: 0 }, true);
+    patchComponent(component.id, { state: 'failed', error: message, percent: 0, speed: undefined }, true);
     throw new Error(`${component.name}: ${message}`);
   }
 }

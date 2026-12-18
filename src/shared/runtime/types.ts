@@ -23,6 +23,8 @@ export interface RuntimeComponentStatus {
   installPath?: string;
   received?: number;
   total?: number;
+  /** 下载速度（字节/秒）；仅 state=downloading 时提供 */
+  speed?: number;
   error?: string;
 }
 
@@ -36,6 +38,8 @@ export interface RuntimeComponentProgress {
   percent: number;
   received?: number;
   total?: number;
+  /** 下载速度（字节/秒） */
+  speed?: number;
 }
 
 export interface RuntimeStatusSnapshot {

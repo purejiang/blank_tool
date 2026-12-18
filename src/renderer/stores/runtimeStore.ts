@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { log } from '@utils/logger'
+import { formatDownloaded, formatSpeed } from '@utils/format'
 import { notifySystem } from '@utils/systemNotify'
 import serviceManager from '@services/ServiceManager'
 import i18n from '../i18n'
@@ -70,14 +71,20 @@ export const useRuntimeStore = defineStore('runtime', () => {
         const sum = summarize(snapshot)
         const ns = await getNotificationService()
         if (ns && notificationId !== null) {
-          const message = sum.active
-            ? t('runtime.backgroundProgress', {
-                name: sum.active.name,
-                percent: Math.round(sum.active.percent || 0),
-                done: sum.done,
-                total: sum.total,
-              })
-            : t('runtime.backgroundProgressIdle', { done: sum.done, total: sum.total })
+          let message: string
+          if (sum.active) {
+            const base = t('runtime.backgroundProgress', {
+              name: sum.active.name,
+              size: formatDownloaded(sum.active.received, sum.active.total),
+              percent: Math.round(sum.active.percent || 0),
+              done: sum.done,
+              total: sum.total,
+            })
+            const speed = formatSpeed(sum.active.speed)
+            message = speed ? `${base} · ${speed}` : base
+          } else {
+            message = t('runtime.backgroundProgressIdle', { done: sum.done, total: sum.total })
+          }
           ns.updateLoading(notificationId, t('runtime.backgroundTitle'), message, sum.percent)
         }
       }

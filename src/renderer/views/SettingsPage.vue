@@ -192,6 +192,7 @@
                 <div v-if="g.state === 'downloading' || g.state === 'extracting'" class="rt-track">
                   <div class="rt-fill" :style="{ width: Math.max(0, Math.min(100, g.percent)) + '%' }"></div>
                 </div>
+                <div v-if="g.progressMeta" class="rt-progress-meta">{{ g.progressMeta }}</div>
                 <div v-if="g.state === 'failed' && g.error" class="rt-error" :title="g.error">{{ g.error }}</div>
               </div>
               <button type="button" class="env-toggle" :aria-expanded="!!envExpanded[g.id]" @click.stop="toggleEnvGroup(g.id)">
@@ -522,7 +523,7 @@ import { NIcon, NButton, useDialog } from 'naive-ui'
 import { Trash2, RefreshCw, Cpu, Monitor, Layers, Settings2, HardDrive, CheckCircle, Wrench, Key, Plus, Edit, AlertCircle, Archive, FileText, FolderArchive, History, Server, Palette, Info, Download, ChevronRight } from 'lucide-vue-next'
 import serviceManager from '@services/ServiceManager'
 import { log, setLogLevel } from '@utils/logger'
-import { formatBytes } from '@utils/format'
+import { formatBytes, formatDownloaded, formatSpeed } from '@utils/format'
 import { handleNavKeydown } from '@utils/navKeys'
 import { useNotification } from '@composables/useNotification'
 import { useRuntimeStore, useSystemStore, useToolStore, useUpdateStore } from '@stores/index'
@@ -916,6 +917,15 @@ function runtimeStateLabel(comp: RuntimeComponentStatus) {
   }
 }
 
+/** 下载中的明细行：已下载 / 总大小 · 网速（无速度时省略）。 */
+function runtimeProgressMeta(comp: RuntimeComponentStatus): string {
+  if (comp.state !== 'downloading' || comp.received == null) return ''
+  const parts = [formatDownloaded(comp.received, comp.total)]
+  const speed = formatSpeed(comp.speed)
+  if (speed) parts.push(speed)
+  return parts.join(' · ')
+}
+
 // ---------------- 组件 → 运行时/工具 归属映射（运行环境页展示用） ----------------
 // 组件 id → 运行时行 key 列表 + 工具 name 列表。Node.js 无对应组件，作为虚拟行补在末尾。
 const COMPONENT_RUNTIMES: Record<string, string[]> = {
@@ -936,6 +946,7 @@ interface EnvTool { name: string; version: string; path: string; exists: boolean
 interface EnvGroup {
   id: string; name: string; version: string; state: string; stateLabel: string;
   percent: number; error?: string; installPath?: string; bundled: boolean;
+  progressMeta: string;
   runtimes: EnvRuntime[]; tools: EnvTool[]; androidJar: boolean;
 }
 const runtimeRowByKey = computed(() => new Map(runtimeRows.value.map((r) => [r.key, r])))
@@ -961,7 +972,8 @@ const envGroups = computed<EnvGroup[]>(() => {
     return {
       id: comp.id, name: comp.name, version: comp.version, state: comp.state,
       stateLabel: runtimeStateLabel(comp), percent: comp.percent || 0, error: comp.error,
-      installPath: comp.installPath, bundled: false, runtimes, tools,
+      installPath: comp.installPath, bundled: false, progressMeta: runtimeProgressMeta(comp),
+      runtimes, tools,
       androidJar: comp.id === 'platform',
     }
   })
@@ -971,7 +983,7 @@ const envGroups = computed<EnvGroup[]>(() => {
     groups.push({
       id: 'node', name: nodeRow.label, version: nodeRow.version, state: 'installed',
       stateLabel: t('runtime.nodeBundled'), percent: 100, installPath: nodeRow.path,
-      bundled: true,
+      bundled: true, progressMeta: '',
       runtimes: [{
         key: nodeRow.key, label: nodeRow.label, version: nodeRow.version, path: nodeRow.path,
         hint: nodeRow.hint, exists: pathExists['runtime:node'] === true,
@@ -1415,6 +1427,12 @@ watch(
   border-radius: 2px;
   background: var(--app-green);
   transition: width 0.2s ease;
+}
+.rt-progress-meta {
+  margin-top: 4px;
+  font-size: var(--app-font-size-xs);
+  color: var(--app-text-muted);
+  font-variant-numeric: tabular-nums;
 }
 /* 「运行环境」组件行 + 右侧子折叠 + 展开后的运行时/工具 */
 .env-group + .env-group { border-top: 1px solid var(--app-card-border); }

@@ -7,6 +7,7 @@ import { registerServices } from '../services/registry'
 import { useAppConfigStore, useRuntimeStore, useSystemStore, useToolStore } from '@stores/index'
 import unifiedApi from '../api/unifiedApi'
 import { log, setLogLevel, _setRingPusher } from '@utils/logger'
+import { formatDownloaded, formatSpeed } from '@utils/format'
 import { useRendererLogStore } from '@stores/rendererLogStore'
 import { setMaxConcurrent } from '@services/TaskExecutionService'
 import type { RuntimeStatusSnapshot } from '../../shared/runtime/types'
@@ -42,9 +43,17 @@ export function useAppBootstrap(currentTheme: Ref<GlobalTheme | null>) {
       const pct = Math.max(0, Math.min(100, Number(cur.percent) || 0))
       progress.value = Math.round(baseWeight + (stageWeight * pct) / 100)
       const name = cur.name || cur.id
-      step.value = snapshot.phase === 'extracting'
-        ? t('app.runtimeExtracting', { name })
-        : t('app.runtimeDownloading', { name, percent: pct })
+      if (snapshot.phase === 'extracting') {
+        step.value = t('app.runtimeExtracting', { name })
+      } else {
+        const text = t('app.runtimeDownloading', {
+          name,
+          size: formatDownloaded(cur.received, cur.total),
+          percent: Math.round(pct),
+        })
+        const speed = formatSpeed(cur.speed)
+        step.value = speed ? `${text} · ${speed}` : text
+      }
     } else if (snapshot.phase !== 'ready') {
       step.value = t('app.loadingRuntime')
     }
