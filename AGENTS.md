@@ -11,12 +11,13 @@ npm run typecheck    # vue-tsc --noEmit（带详细输出）
 npm run test         # vitest run（仅跑 TS 单测 + 集成测试）
 npm run test:watch   # vitest 监听模式
 npm run test:coverage
-npm run test:contracts         # python -m pytest tests/contracts/（后端 handler 契约测试）
+npm run test:contracts         # node scripts/test-contracts.mjs（自动挑 python3/python，校验 ≥3.10 + pytest）
 npm run test:shared-contracts  # node --test tests/shared-contracts.test.mjs（IPC/路径字符串契约）
 npm run check        # lint && typecheck && test（提交前一键三连）
 npm run check:full   # check + 两套契约测试（发版质量门禁用；pytest 较慢）
-npm run build:win    # node scripts/build.mjs --win（mac/linux 同理）
-npm run release      # 一键发版（流程见下方"发版流程"）
+npm run check:runtime # node scripts/check-runtime.mjs（按当前平台体检打包要用的 runtime/ 资产）
+npm run build:win    # node scripts/build.mjs --win（--mac / --linux 同理，flag 之外的参数透传给 electron-builder）
+npm run release      # 一键发版（仅 Windows；见下方"发版流程"）
 ```
 
 Dev server 监听 `http://localhost:3000`（strictPort，端口被占会直接失败）。构建工具是 `electron-vite`（配置在 `electron.vite.config.ts`，分 main/preload/renderer 三段），renderer 的 `root` 是 `src/`，不是项目根；输出仍为 `dist/{main,preload,renderer}`，`package.json` 的 `main` 指向 `dist/main/main.js`。注意：electron-vite 对 main/preload 强制 `copyPublicDir = false`，`src/main/public` 的图标靠配置里的内联插件 `copy-main-public-assets` 拷入 `dist/main/`。
@@ -84,13 +85,39 @@ Python Backend (backend/main.py)
 - **Dev**（`!app.isPackaged`）：所有路径相对项目根。
 - **Production**（`app.isPackaged`）：路径相对 `process.resourcesPath`——即 `electron-builder` 把 `extraResources` 放置的位置（见 `package.json` 的 `build.extraResources`：`backend/` 和 `runtime/` 都会被拷过去）。
 
-判别逻辑集中在 `src/main/main.ts` 的 `getBaseDir()`，请勿在别处重新实现。
+判别逻辑集中在 `src/main/python/paths.ts` 的 `getBaseDir()`，请勿在别处重新实现。
+
+**平台相关的路径约定（改 `PATH_CONFIG_DEFAULTS` 前必读）**：
+
+- 默认值里的相对路径**一律用正斜杠**（`preload/index.mjs`、`renderer/index.html`）。字面量 `\` 在 POSIX 上不是分隔符，`path.join` 会把它拼成 `dist/preload\index.mjs` 这种不存在的单文件名——macOS 上表现为 preload 加载失败、`window.electronAPI` 缺失。
+- `runtimeExecutable` 按平台分流：Windows 是 `python/python.exe`，macOS/Linux 是 `python/bin/python3`。
+- 配置里残留的 Windows 反斜杠由 `src/main/utils/configPaths.ts` 的 `joinConfigPath` 归一化（`resolvePathFromBase` / `resolveRuntimeExecutablePath` / `resolvePathFromMainDir` 都走它），**不要**再用 `path.join(base, rawValue)` 直接拼配置值。
 
 ### 内置运行时（`runtime/`）
 
 打包时会随应用分发，包含：`adb/`、`aapt/`（aapt2）、`apktool/`（.jar）、`bundletool/`（.jar）、`android/`（zipalign、apksigner.jar）、`jre/`（java、jarsigner）、`python/`。所有外部工具都从这里调用，不要假设系统 PATH 里有 `adb`/`java` 等。
 
-**注意**：`runtime/` 不入库（见 `.gitignore`）。本机当前缺 `python/`，dev 下会回退到系统 python（启动日志有 `falling back to system python`）；**打包前必须补齐**，否则安装版在没装 Python 的机器上后端起不来。
+**布局随平台不同**（代码里的默认路径在 `backend/app/tools/tool_manager.py` 的 `_default_tool_path`）：
+
+| 工具 | Windows | macOS / Linux |
+|---|---|---|
+| adb | `adb/adb.exe` | `adb/adb` |
+| aapt2 | `aapt/aapt2.exe` | `aapt/aapt2` |
+| zipalign | `android/zipalign.exe` | `android/zipalign` |
+| apksigner | `android/apksigner.jar` | `android/apksigner.jar` |
+| java / jarsigner | `jre/bin/*.exe` | `jre/bin/java`、`jre/bin/jarsigner` |
+| 后端解释器 | `python/python.exe` | `python/bin/python3` |
+
+**注意**：`runtime/` 不入库（见 `.gitignore`），每台机器/每个平台各自装配。打包前跑 `npm run check:runtime`（`scripts/build.mjs` 也会自动跑）会按目标平台列出缺失项；装配清单与来源见 `docs/MACOS.md`。dev 下缺解释器会回退到系统 `python`/`python3`，但打包版必须补齐，否则没装 Python 的机器后端起不来。
+
+### macOS 开发（易踩坑）
+
+- **应用菜单不能置空**：macOS 的 Cmd+C/V/A/Z、Cmd+Q、Cmd+M 由菜单 role 派发，`Menu.setApplicationMenu(null)` 会让它们静默失效。平台差异集中在 `src/main/platform/`（`win32.ts` / `darwin.ts` / `linux.ts`），改行为请改适配器，不要在业务代码里散落 `process.platform`。
+- **关窗 = 隐藏**：`darwin` 适配器 `hideOnWindowClose: true`；真正的退出走 `before-quit`（`quitDialog.ts` 用 `getIsAppQuitting()` 放行关闭），否则 hide-on-close 会把 `Cmd+Q` 吞掉。
+- **后端要 Python ≥3.10**：macOS 自带 `/usr/bin/python3` 是 3.9，`backend/main.py` 有启动守卫会直接报错退出（错误信息里会说明）。开发时装 `python@3.12`，或在设置页把 Python 指向 3.10+ 解释器。
+- **runtime 二进制架构与隔离**：arm64 机器上必须是 arm64（JRE/Python 尤其），从外部拷入的文件要 `xattr -dr com.apple.quarantine runtime`，且不能丢可执行位（`chmod +x`）。
+- **自用不需要证书，但不能 Finder 双击**：本机实测（macOS 26/Apple Silicon），未签名 Electron bundle 用 `open`/Finder 启动会秒退（Electron 官方 pristine 包同样复现，`securityd -67062 code object is not signed at all`）。自用启动用 `npm run start:mac`（直接执行 `Contents/MacOS/Blank Tool`，并剥掉 `ELECTRON_RUN_AS_NODE`）；Finder 双击/对外分发需要 Developer ID + notarize（见 `docs/MACOS.md` §5）。
+- **打包链路**：`build.mjs` 默认复用 `node_modules/electron/dist`（避免 electron-builder 去 GitHub 重下），mac 未启用证书时由 `scripts/afterPack.cjs` 对外层 bundle 做一次 ad-hoc 重签（修复改名导致的 CodeResources 失配）；**不要**用 `codesign --deep`，嵌套框架被换成普通 ad-hoc 后 AMFI 会拒绝加载。
 
 
 ## 工作区完整性标签（本机开发陷阱，症状极具误导性）

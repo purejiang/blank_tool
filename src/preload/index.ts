@@ -25,6 +25,7 @@ import { deviceEventsApi } from './events/deviceEvents';
 import { streamEventsApi } from './events/streamEvents';
 import { updateEventsApi } from './events/updateEvents';
 import { quitDialogApi } from './events/quitDialog';
+import { runtimeEventsApi } from './events/runtimeEvents';
 // preload.js 运行在渲染进程中
 
 // 预加载，暴露安全的API给渲染进程
@@ -60,6 +61,7 @@ const electronApi = {
   ...streamEventsApi,
   ...updateEventsApi,
   ...quitDialogApi,
+  ...runtimeEventsApi,
 
   showSystemNotification: (title: string, body: string) => ipcInvoke(IPC_CHANNEL_NAMES.showSystemNotification, { title, body }),
 } satisfies ElectronApi;

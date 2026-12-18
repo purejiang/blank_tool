@@ -23,7 +23,8 @@ class Aapt(BinaryTool):
         if platform.system() == "Windows":
             return ["aapt.exe", "aapt2.exe"]
         else:
-            return ["aapt", "aapt2"]
+            # runtime/ 分发的是 build-tools 的 aapt2；裸 aapt 仅作兜底。
+            return ["aapt2", "aapt"]
 
     def _get_tool_version(self) -> str:
         tool_path = self.tool_path

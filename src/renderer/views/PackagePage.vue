@@ -178,20 +178,30 @@
                 {{ statusLabel(selectedTask) }}
               </span>
             </div>
-            <div class="dh-path">
-              <n-icon size="12"><Link v-if="selectedTask.source === 'url'" /><FolderOpen v-else /></n-icon>
-              <span class="path-text" :title="taskPath(selectedTask)">{{ taskPath(selectedTask) }}</span>
-              <span class="path-actions">
-                <IconButton :icon="Copy" :label="t('task.copyPath')" size="tiny" quaternary @click="copyTaskPath(selectedTask)" />
-                <IconButton
-                  v-if="selectedTask.source === 'local'"
-                  :icon="ExternalLink"
-                  :label="t('common.openInFolder')"
-                  size="tiny"
-                  quaternary
-                  @click="openTaskSource(selectedTask)"
-                />
-              </span>
+            <div class="dh-paths">
+              <!-- 远程链接行：下载任务的来源 URL。只复制，不做跳转（本项目没有 openExternal 能力）。 -->
+              <div v-if="selectedTask.url" class="dh-path">
+                <n-icon size="12"><Link /></n-icon>
+                <span class="path-text" :title="selectedTask.url">{{ selectedTask.url }}</span>
+                <span class="path-actions">
+                  <IconButton :icon="Copy" :label="t('task.copyPath')" size="tiny" quaternary @click="copyPathValue(selectedTask.url)" />
+                </span>
+              </div>
+              <!-- 本地文件路径行：本地任务=源文件；下载任务=下载落盘后的文件（filePath 在 download_complete 后写入）。 -->
+              <div v-if="selectedTask.filePath" class="dh-path">
+                <n-icon size="12"><FolderOpen /></n-icon>
+                <span class="path-text" :title="selectedTask.filePath">{{ selectedTask.filePath }}</span>
+                <span class="path-actions">
+                  <IconButton :icon="Copy" :label="t('task.copyPath')" size="tiny" quaternary @click="copyPathValue(selectedTask.filePath)" />
+                  <IconButton
+                    :icon="ExternalLink"
+                    :label="t('common.openInFolder')"
+                    size="tiny"
+                    quaternary
+                    @click="openTaskSource(selectedTask)"
+                  />
+                </span>
+              </div>
             </div>
             <div class="dh-badges">
               <n-tag :type="opTagType(selectedTask.operation)" size="tiny" :bordered="false">{{ selectedTask.operationLabel }}</n-tag>
@@ -630,9 +640,6 @@ function taskKind(task: Task): 'apk' | 'aab' | 'dir' {
 function taskAriaLabel(task: Task): string {
   return `${task.fileName}，#${task.id}，${statusLabel(task)}，${task.operationLabel}`
 }
-function taskPath(task: Task): string {
-  return task.filePath || task.url || ''
-}
 function fileSizeText(task: Task): string {
   return task.fileSize ? formatBytes(task.fileSize) : '—'
 }
@@ -846,11 +853,9 @@ async function copyPathValue(value: string) {
     showWarning(t('task.copyPath'), String(e))
   }
 }
-function copyTaskPath(task: Task) {
-  void copyPathValue(taskPath(task))
-}
 function openTaskSource(task: Task) {
-  if (task.source === 'local' && task.filePath) {
+  // 本地任务打开源文件；下载任务下载完成后 filePath 即为落盘的本地文件，同样支持打开。
+  if (task.filePath) {
     void openInExplorerChecked(task.filePath, t('task.source'), t('task.sourceFileMissing'))
   }
 }
@@ -2594,6 +2599,12 @@ function renderApkInfo(data: any) {
 .status-pill.failed { background: var(--app-red-bg); color: var(--app-red); }
 .status-pill.cancelling { background: var(--app-yellow-bg); color: var(--app-yellow); }
 .status-pill.cancelled { background: var(--app-storage-bg); color: var(--app-text-dim); }
+.dh-paths {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
 .dh-path {
   display: flex;
   align-items: center;

@@ -57,6 +57,12 @@ const schema = {
         type: 'string',
         default: PATH_CONFIG_DEFAULTS.runtime
     },
+    // 运行时清单来源：'' = 随包内置；http(s)://... = 远程链接；其它 = 本地文件路径。
+    // 启动时由 runtime/manager 的 loadConfiguredManifest 读取。
+    runtimeManifest: {
+        type: 'string',
+        default: ''
+    },
     server: {
         type: 'string',
         default: PATH_CONFIG_DEFAULTS.server

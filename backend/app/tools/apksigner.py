@@ -1,5 +1,4 @@
 import os
-import platform
 from typing import List
 
 from app.tools.base_tool import JavaTool
@@ -18,9 +17,9 @@ class Apksigner(JavaTool):
         return "apksigner" in output.lower()
 
     def _get_possible_tool_names(self) -> List[str]:
-        if platform.system() == "Windows":
-            return ["apksigner.jar", "apksigner.exe"]
-        return ["apksigner"]
+        # 所有平台分发形态都是 build-tools/lib/apksigner.jar；非 Windows 也
+        # 保留裸名，方便用户把某个可执行包装脚本挂到 PATH 上。
+        return ["apksigner.jar", "apksigner"]
 
     def _get_tool_version(self) -> str:
         """获取 apksigner 工具版本"""

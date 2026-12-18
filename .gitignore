@@ -23,3 +23,6 @@ backend/app/cache/logs/
 /.git.bak-*/
 /blank_tool-git-backup-*.tar
 /foreach_loop.json
+# macOS / pnpm
+.DS_Store
+.pnpm-store/

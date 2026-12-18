@@ -170,7 +170,13 @@ def get_entry(
 
     path = entry.get("path") or ""
     if not path:
-        # Unresolved tool — nothing to stat, so age decides.
+        # Unresolved tool — nothing to stat, so age decides. But if the tool
+        # has appeared at its default path since the probe (e.g. runtime
+        # components finished downloading in the background), the negative
+        # verdict is stale immediately.
+        default_path = key.get("default_path") or ""
+        if default_path and os.path.exists(default_path):
+            return None
         age = (now if now is not None else time.time()) - (entry.get("probed_at") or 0)
         return entry if age < negative_ttl() else None
 

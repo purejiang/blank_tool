@@ -50,10 +50,15 @@ vi.mock('@/renderer/services/ServiceManager', () => ({
   },
 }))
 
+const runtimeStore = {
+  init: vi.fn(async () => {}),
+}
+
 vi.mock('@/renderer/stores/index', () => ({
   useAppConfigStore: () => appConfigStore,
   useSystemStore: () => systemStore,
   useToolStore: () => toolStore,
+  useRuntimeStore: () => runtimeStore,
 }))
 
 vi.mock('@/renderer/stores/rendererLogStore', () => ({

@@ -9,6 +9,10 @@
 //   node scripts/release.mjs --service-version=2.5.1  # 同时发布服务端版本（后端有改动时用）
 //   node scripts/release.mjs --yes            # 跳过交互确认（CI/自动化用）
 //   node scripts/release.mjs --dry-run        # preview only
+//
+// 平台限制：本脚本的产物校验/上传/清理全部围绕 Windows NSIS（Setup.exe +
+// latest.yml + blockmap）写成，只能在 win32 上运行。macOS 请用
+// `npm run build:mac` 手动构建，再 `gh release upload`（见 docs/MACOS.md）。
 // ============================================================
 
 import { execSync } from 'child_process';
@@ -1305,6 +1309,19 @@ async function main() {
   console.log('║           Blank Tool Release Script             ║');
   console.log('╚══════════════════════════════════════════════════╝');
   console.log();
+
+  // ---- Platform guard ----
+  // 下游每一步都假设 Windows 产物（Blank-Tool-Setup-<ver>.exe / latest.yml /
+  // blockmap / gh 资产筛选）。在 macOS/Linux 上跑到一半失败还会留下已推送的
+  // tag 与半成品 Release，所以这里直接失败并给出替代路径。
+  if (process.platform !== 'win32') {
+    throw new ReleaseError('preflight',
+      `Release script only supports Windows builds (current platform: ${process.platform})`, {
+      hint: 'macOS 自用/分发请手动构建：npm run build:mac，然后 gh release create/upload（见 docs/MACOS.md）',
+      nextAction: 'npm run build:mac',
+      recoverable: true,
+    });
+  }
 
   if (parsedArgs.dryRun) {
     console.log('>>> DRY RUN MODE — no changes will be made <<<\n');

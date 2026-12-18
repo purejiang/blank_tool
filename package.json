@@ -1,6 +1,6 @@
 {
   "name": "blank_tool",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "main": "dist/main/main.js",
   "type": "module",
   "scripts": {
@@ -13,16 +13,18 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:report": "vitest run --reporter=html --outputFile=tests/reports/index.html",
-    "test:contracts": "python -m pytest tests/contracts/",
+    "test:contracts": "node scripts/test-contracts.mjs",
     "test:shared-contracts": "node --test tests/shared-contracts.test.mjs",
     "check": "npm run lint && npm run typecheck && npm run test",
     "check:full": "npm run check && npm run test:contracts && npm run test:shared-contracts",
+    "check:runtime": "node scripts/check-runtime.mjs",
     "build": "node scripts/build.mjs",
     "build:win": "node scripts/build.mjs --win",
     "build:mac": "node scripts/build.mjs --mac",
     "build:linux": "node scripts/build.mjs --linux",
     "dist": "npm run build",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "start:mac": "node scripts/start-mac.mjs"
   },
   "keywords": [
     "electron",
@@ -59,8 +61,8 @@
         ]
       },
       {
-        "from": "runtime",
-        "to": "runtime"
+        "from": "runtime.manifest.json",
+        "to": "runtime.manifest.json"
       }
     ],
     "win": {
@@ -70,29 +72,48 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "deleteAppDataOnUninstall": true
+      "deleteAppDataOnUninstall": true,
+      "include": "scripts/nsis/installer.nsh"
     },
     "mac": {
-      "target": "dmg"
+      "target": "dmg",
+      "icon": "src/main/public/assets/images/icon.icns",
+      "category": "public.app-category.developer-tools",
+      "artifactName": "Blank-Tool-${version}-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "runtime",
+          "to": "runtime"
+        }
+      ],
+      "extendInfo": {
+        "NSLocalNetworkUsageDescription": "Blank Tool 通过 adb 连接同一局域网内的 Android 设备（无线调试 / adb connect）。"
+      }
     },
     "linux": {
-      "target": "AppImage"
+      "target": "AppImage",
+      "extraResources": [
+        {
+          "from": "runtime",
+          "to": "runtime"
+        }
+      ]
     },
     "publish": {
       "provider": "github",
       "owner": "purejiang",
       "repo": "blank_tool"
-    }
+    },
+    "afterPack": "scripts/afterPack.cjs"
   },
-  "dependencies": {},
   "devDependencies": {
     "@playwright/test": "^1.60.0",
     "@types/electron": "^1.4.38",
     "@types/node": "^25.5.0",
     "@vicons/ionicons5": "^0.13.0",
+    "@vitejs/plugin-vue": "^5.2.4",
     "@vitest/coverage-v8": "^4.1.7",
     "@vitest/ui": "^4.1.7",
-    "@vitejs/plugin-vue": "^5.2.4",
     "@vue/test-utils": "^2.4.10",
     "concurrently": "^9.2.1",
     "electron": "^38.3.0",
@@ -102,10 +123,12 @@
     "electron-updater": "^6.6.2",
     "electron-vite": "^5.0.0",
     "express": "^5.1.0",
+    "extract-zip": "^2.0.1",
     "happy-dom": "^20.9.0",
     "lucide-vue-next": "^1.0.0",
     "naive-ui": "^2.44.1",
     "pinia": "^3.0.3",
+    "tar": "^6.2.1",
     "typescript": "^5.9.3",
     "vite": "^6.4.1",
     "vitest": "^4.1.7",

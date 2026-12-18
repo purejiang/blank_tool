@@ -21,10 +21,12 @@ app.whenReady().then(async () => {
     app.setAppUserModelId('com.cyanrain.blank-tool');
   }
 
-  await ensurePythonService();
   setupAllHandlers(() => getPythonProcess(), ensurePythonService);
 
+  // 先创建窗口让启动页显示「准备运行时」进度；首次启动需要下载运行时组件时
+  // 不再阻塞窗口创建。ensurePythonService 内部会先确保必需运行时就绪再拉起后端。
   createMainWindow();
+  void ensurePythonService();
 
   // Auto-update check (3s delay to avoid impacting startup)
   setTimeout(() => {
