@@ -1,5 +1,5 @@
 import { execSync } from 'child_process';
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync, rmSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -9,6 +9,8 @@ const pkgPath = resolve(root, 'package.json');
 
 // `--win` / `--mac` / `--linux` 选目标平台，其余 flag 原样透传给 electron-builder
 // （`--arm64` / `--x64` / `--dir` / `--publish` …）。
+// `--download-runtime`（仅 mac/linux）：不把 runtime/ 打进安装包，首次启动按
+// runtime.manifest.json 下载（manifest 仍随包内置，见 build.extraResources）。
 // 历史 bug：旧代码把「第一个不以 -- 开头的参数」当平台，`--mac` 因此被当成普通
 // flag 吞掉，platform 回落到 win，实际执行的是 `electron-builder --win --mac`。
 const PLATFORM_FLAGS = { '--win': 'win', '--mac': 'mac', '--linux': 'linux' };
@@ -19,8 +21,13 @@ async function main() {
   const platform = platformFlag ? PLATFORM_FLAGS[platformFlag] : 'win';
   const signed = args.includes('--signed');
   const downloadElectron = args.includes('--download-electron');
+  const downloadRuntime = args.includes('--download-runtime');
   const passthrough = args.filter(
-    a => a !== platformFlag && a !== '--signed' && a !== '--download-electron'
+    a =>
+      a !== platformFlag &&
+      a !== '--signed' &&
+      a !== '--download-electron' &&
+      a !== '--download-runtime'
   );
 
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
@@ -35,11 +42,15 @@ async function main() {
   // 缺任何一个二进制，装到用户机器上才会发现（后端/工具起不来）。这里先拦。
   // Windows 版不内嵌 runtime：首次启动按 runtime.manifest.json 自动下载，故跳过此检查。
   if (platform !== 'win') {
-    console.log('[build] Checking runtime assets...');
-    execSync(`"${process.execPath}" scripts/check-runtime.mjs --platform=${platform}`, {
-      cwd: root,
-      stdio: 'inherit'
-    });
+    if (downloadRuntime) {
+      console.log('[build] Skipping bundled runtime check (--download-runtime: downloaded on first launch)');
+    } else {
+      console.log('[build] Checking runtime assets...');
+      execSync(`"${process.execPath}" scripts/check-runtime.mjs --platform=${platform}`, {
+        cwd: root,
+        stdio: 'inherit'
+      });
+    }
   } else {
     console.log('[build] Skipping bundled runtime check (Windows downloads runtime on first launch)');
   }
@@ -60,7 +71,25 @@ async function main() {
     console.log('[build] Reusing local Electron dist (pass --download-electron to force download)');
   }
 
-  const cmd = `npx electron-builder --${platform}${passthrough.length ? ' ' + passthrough.join(' ') : ''}${electronDistArg}`;
+  // --download-runtime（mac/linux）：从平台段 extraResources 中移除 runtime，
+  // 让安装包不带 runtime/（runtime.manifest.json 仍由 build.extraResources 随包）。
+  // electron-builder 的 --config 会整份替代 package.json 的 build，所以这里基于
+  // package.json 的 build 生成一份临时配置；路径均相对项目根（cwd），与临时文件位置一致。
+  let configArg = '';
+  let tempConfigPath = null;
+  if (downloadRuntime && platform !== 'win') {
+    const config = JSON.parse(JSON.stringify(pkg.build || {}));
+    const entries = config[platform]?.extraResources;
+    if (Array.isArray(entries)) {
+      config[platform].extraResources = entries.filter(item => item?.from !== 'runtime');
+    }
+    tempConfigPath = resolve(root, `.electron-builder.download-runtime-${process.pid}.json`);
+    writeFileSync(tempConfigPath, JSON.stringify(config, null, 2));
+    configArg = ` --config "${tempConfigPath}"`;
+    console.log('[build] Runtime not bundled: building without runtime/ (downloaded on first launch)');
+  }
+
+  const cmd = `npx electron-builder --${platform}${passthrough.length ? ' ' + passthrough.join(' ') : ''}${electronDistArg}${configArg}`;
   console.log(`[build] Running: ${cmd}`);
   const env = { ...process.env };
   if (platform === 'mac' && !signed && !env.CSC_IDENTITY_AUTO_DISCOVERY) {
@@ -75,7 +104,13 @@ async function main() {
     // 真证书签名时不要叠加 afterPack 的 ad-hoc 重签。
     env.BT_MAC_ADHOC_SIGN = '0';
   }
-  execSync(cmd, { cwd: root, stdio: 'inherit', env });
+  try {
+    execSync(cmd, { cwd: root, stdio: 'inherit', env });
+  } finally {
+    if (tempConfigPath) {
+      try { rmSync(tempConfigPath, { force: true }); } catch { /* ignore */ }
+    }
+  }
 
   console.log('[build] Done!');
 }

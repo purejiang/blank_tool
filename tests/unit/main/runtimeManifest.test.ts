@@ -3,6 +3,7 @@ import path from 'node:path'
 import {
   loadRuntimeManifest,
   parseRuntimeManifest,
+  parseRuntimeManifestText,
   selectPlatformComponents,
 } from '@/main/runtime/manifest'
 
@@ -96,5 +97,13 @@ describe('runtime manifest', () => {
   it('platforms 缺失或类型错误时报错', () => {
     expect(() => parseRuntimeManifest({})).toThrow(/platforms/)
     expect(() => parseRuntimeManifest({ platforms: { win: 'nope' } })).toThrow(/数组/)
+  })
+
+  it('parseRuntimeManifestText：解析 JSON 文本，非法 JSON 报可读错误并带上来源', () => {
+    const text = JSON.stringify(manifest([fileComponent], []))
+    const parsed = parseRuntimeManifestText(text, 'https://example.com/runtime.manifest.json')
+    expect(selectPlatformComponents(parsed, 'win')).toHaveLength(1)
+    expect(() => parseRuntimeManifestText('{not json', 'https://example.com/runtime.manifest.json'))
+      .toThrow(/读取运行时配置文件失败 \(https:\/\/example\.com\/runtime\.manifest\.json\)/)
   })
 })

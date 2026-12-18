@@ -72,3 +72,4 @@ export type WritableAppConfigKey =
   | 'javaPath'
   | 'nodePath'
   | 'signatureConfigs'
+  | 'runtimeManifest'

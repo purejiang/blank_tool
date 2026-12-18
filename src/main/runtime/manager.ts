@@ -11,11 +11,14 @@ import type {
 import { PATH_CONFIG_DEFAULTS } from '../../shared/config/pathConfig';
 import { getBaseDir, resolvePathFromBase } from '../python/paths';
 import { getAppLocalDataPath } from '../utils/appPaths';
+import { getConfigValue } from '../stores';
 import {
   getPlatformKey,
   loadRuntimeManifest,
+  parseRuntimeManifestText,
   selectPlatformComponents,
   type RuntimeComponent,
+  type RuntimeManifest,
 } from './manifest';
 import {
   isComponentInstalled,
@@ -23,7 +26,7 @@ import {
   writeRuntimeState,
 } from './state';
 import { installComponentArchive } from './extractor';
-import { downloadToFile } from './downloader';
+import { downloadToFile, fetchTextFromUrl } from './downloader';
 
 export const RUNTIME_MANIFEST_FILENAME = 'runtime.manifest.json';
 
@@ -122,7 +125,7 @@ function getRuntimeContext(): { runtimeRoot: string; managed: boolean } {
 }
 
 /** 用户数据目录的 runtime.manifest.json 可覆盖随包内置的那份。 */
-function resolveManifestPath(): string {
+function resolveDefaultManifestPath(): string {
   const override = path.join(getAppLocalDataPath(), RUNTIME_MANIFEST_FILENAME);
   if (fs.existsSync(override)) {
     log.info(`[runtime] Using manifest override: ${override}`);
@@ -131,13 +134,51 @@ function resolveManifestPath(): string {
   return path.join(getBaseDir(), RUNTIME_MANIFEST_FILENAME);
 }
 
-function loadComponents(): RuntimeComponent[] {
-  const manifestPath = resolveManifestPath();
+/** 设置 → 运行环境 → 运行时清单 配置的来源：'' = 内置，http(s):// = 远程链接，其它 = 本地文件路径。 */
+function getConfiguredManifestSource(): string {
+  try {
+    const raw = getConfigValue('runtimeManifest');
+    return typeof raw === 'string' ? raw.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+function loadDefaultManifest(): RuntimeManifest {
+  const manifestPath = resolveDefaultManifestPath();
   if (!fs.existsSync(manifestPath)) {
     throw new Error(`未找到运行时配置文件: ${manifestPath}`);
   }
-  const manifest = loadRuntimeManifest(manifestPath);
-  return selectPlatformComponents(manifest, getPlatformKey());
+  return loadRuntimeManifest(manifestPath);
+}
+
+/**
+ * 加载当前生效的运行时清单：
+ * - 设置里配了来源：http(s) 拉远程文本、其它当本地文件读；加载/解析失败回退内置并记 warn；
+ * - 未配置：沿用 <本地数据目录>/runtime.manifest.json 覆盖 → 随包内置 manifest。
+ */
+async function loadConfiguredManifest(): Promise<RuntimeManifest> {
+  const source = getConfiguredManifestSource();
+  if (!source) return loadDefaultManifest();
+
+  try {
+    if (/^https?:\/\//i.test(source)) {
+      const text = await fetchTextFromUrl(source);
+      return parseRuntimeManifestText(text, source);
+    }
+    if (!fs.existsSync(source)) {
+      throw new Error(`文件不存在: ${source}`);
+    }
+    return loadRuntimeManifest(source);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.warn(`[runtime] Manifest source "${source}" unavailable (${message}); falling back to bundled manifest`);
+    return loadDefaultManifest();
+  }
+}
+
+async function loadComponents(): Promise<RuntimeComponent[]> {
+  return selectPlatformComponents(await loadConfiguredManifest(), getPlatformKey());
 }
 
 /**
@@ -296,7 +337,7 @@ async function runRequiredPreparation(): Promise<void> {
     true
   );
   try {
-    const components = loadComponents();
+    const components = await loadComponents();
     if (components.length === 0) {
       updateStatus({ phase: 'ready', error: undefined }, true);
       return;

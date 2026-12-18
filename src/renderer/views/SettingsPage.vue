@@ -131,6 +131,44 @@
       </n-card>
       </section>
 
+      <!-- Runtime manifest source: bundled / remote URL / local file -->
+      <section v-show="activePanel === 'runtime'">
+      <div class="panel-sec app-subhead app-subhead--sm app-subhead--dim">
+        <n-icon size="14"><Layers /></n-icon>
+        <span>{{ t('runtime.manifestSectionTitle') }}</span>
+      </div>
+      <n-card :bordered="false" class="settings-card">
+        <div class="set-rows">
+          <div class="set-row">
+            <div class="set-info">
+              <div class="set-label">{{ t('runtime.manifestSourceLabel') }}</div>
+              <div class="set-desc">{{ t('runtime.manifestSourceDesc') }}</div>
+            </div>
+            <n-select v-model:value="manifestSourceMode" @update:value="handleManifestSourceMode"
+              :options="manifestSourceOptions" class="set-control set-w200" />
+          </div>
+          <div v-if="manifestSourceMode === 'url'" class="set-row">
+            <div class="set-info">
+              <div class="set-label">{{ t('runtime.manifestUrlLabel') }}</div>
+              <div class="set-desc">{{ t('runtime.manifestUrlDesc') }}</div>
+            </div>
+            <n-input v-model:value="manifestUrl" :placeholder="t('runtime.manifestUrlPlaceholder')"
+              class="set-control set-w320" @keyup.enter="saveManifestUrl" @blur="saveManifestUrl" />
+          </div>
+          <div v-if="manifestSourceMode === 'file'" class="set-row">
+            <div class="set-info">
+              <div class="set-label">{{ t('runtime.manifestFileLabel') }}</div>
+              <div class="set-desc">{{ t('runtime.manifestFileDesc') }}</div>
+            </div>
+            <div class="set-control manifest-file-control">
+              <span class="manifest-file-path" :title="manifestFilePath">{{ manifestFilePath || t('runtime.manifestFileEmpty') }}</span>
+              <n-button size="small" @click="browseManifestFile">{{ t('runtime.manifestChooseFile') }}</n-button>
+            </div>
+          </div>
+        </div>
+      </n-card>
+      </section>
+
       <!-- Runtime components: list rows expandable into their runtimes / tools -->
       <section v-show="activePanel === 'runtime'">
       <div class="panel-sec app-subhead app-subhead--sm app-subhead--dim">
@@ -793,6 +831,58 @@ const runtimeRows = computed<RuntimeRow[]>(() => [
   }
 ])
 
+// ---------------- runtime manifest source (bundled / remote URL / local file) ----------------
+const manifestSourceMode = ref<'builtin' | 'url' | 'file'>('builtin')
+const manifestUrl = ref('')
+const manifestFilePath = ref('')
+// 与主进程当前保存值一致，避免输入框失焦时重复保存、重复提示
+const savedManifestSource = ref('')
+const manifestSourceOptions = computed(() => [
+  { label: t('runtime.manifestSourceBuiltin'), value: 'builtin' },
+  { label: t('runtime.manifestSourceUrl'), value: 'url' },
+  { label: t('runtime.manifestSourceFile'), value: 'file' },
+])
+
+async function saveManifestSource(value: string) {
+  try {
+    const svc = await serviceManager.getService('settings')
+    await svc.saveSettings({ runtimeManifest: value })
+    savedManifestSource.value = value
+    showWarning(t('runtime.manifestRestartHint'))
+  } catch (e: any) {
+    showError(t('runtime.manifestSaveFailed'), e?.message || String(e))
+  }
+}
+
+function handleManifestSourceMode(mode: 'builtin' | 'url' | 'file') {
+  manifestSourceMode.value = mode
+  if (mode === 'builtin') {
+    manifestUrl.value = ''
+    manifestFilePath.value = ''
+    if (savedManifestSource.value !== '') void saveManifestSource('')
+  }
+}
+
+function saveManifestUrl() {
+  const value = manifestUrl.value.trim()
+  if (!/^https?:\/\//i.test(value)) {
+    if (value) showError(t('runtime.manifestSaveFailed'), t('runtime.manifestInvalidUrl'))
+    return
+  }
+  if (value !== savedManifestSource.value) void saveManifestSource(value)
+}
+
+async function browseManifestFile() {
+  try {
+    const svc = await serviceManager.getService('system')
+    const result = await svc.selectFile({ title: t('runtime.manifestFileLabel') })
+    const file = result?.filePaths?.[0]
+    if (!file) return
+    manifestFilePath.value = file
+    if (file !== savedManifestSource.value) void saveManifestSource(file)
+  } catch { /* user cancelled */ }
+}
+
 // ---------------- runtime components (auto-downloaded) ----------------
 const runtimeStore = useRuntimeStore()
 const runtimeStatus = computed(() => runtimeStore.status)
@@ -983,6 +1073,22 @@ const loadSettings = async () => {
       // Runtime overrides: empty means "let the discovery chain decide".
       for (const key of Object.keys(runtimeOverrides)) {
         runtimeOverrides[key] = typeof s[key] === 'string' ? s[key] as string : ''
+      }
+      // Runtime manifest source: '' = bundled, http(s):// = remote URL, other = local file path.
+      const manifestRaw = typeof s.runtimeManifest === 'string' ? s.runtimeManifest.trim() : ''
+      savedManifestSource.value = manifestRaw
+      if (/^https?:\/\//i.test(manifestRaw)) {
+        manifestSourceMode.value = 'url'
+        manifestUrl.value = manifestRaw
+        manifestFilePath.value = ''
+      } else if (manifestRaw) {
+        manifestSourceMode.value = 'file'
+        manifestFilePath.value = manifestRaw
+        manifestUrl.value = ''
+      } else {
+        manifestSourceMode.value = 'builtin'
+        manifestUrl.value = ''
+        manifestFilePath.value = ''
       }
     }
     if (model?.displayPaths) {
@@ -1241,6 +1347,9 @@ watch(
 .set-control { flex: none; }
 .set-w200 { width: 200px; }
 .set-w140 { width: 140px; }
+.set-w320 { width: 320px; }
+.manifest-file-control { display: flex; align-items: center; gap: 8px; max-width: 320px; }
+.manifest-file-path { font-size: var(--app-font-size-xs); color: var(--app-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .info-grid { display: flex; flex-direction: column; gap: 6px; }
 .info-row { display: flex; align-items: baseline; gap: 12px; padding: 5px 0; }
 .info-label { font-size: var(--app-font-size-md); color: var(--app-text-muted); min-width: 110px; }

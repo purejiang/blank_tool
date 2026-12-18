@@ -145,6 +145,13 @@ npm run start:mac
    注意**不能加 `--deep`**：把嵌套框架换成普通 ad-hoc 签名会被 AMFI
    （`adhoc signed or unknown certificate chain`）拒绝加载。
 
+需要小体积分发包（不带 `runtime/`，首次启动按内置 `runtime.manifest.json` 下载到本地数据目录）时：
+
+```bash
+npm run build:mac -- --download-runtime
+# 产物：build/Blank-Tool-<version>-arm64.dmg（不含 runtime/；清单仍随包内置，设置页可换成远程/本地清单）
+```
+
 ### ⚠️ 实测：未签名 bundle 不能用 Finder 双击
 
 在 macOS 26 / Apple Silicon 上实测（本机）：

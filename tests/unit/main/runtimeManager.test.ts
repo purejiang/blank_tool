@@ -6,6 +6,12 @@ import { getPlatformKey } from '@/main/runtime/manifest'
 import { getAppLocalDataPath } from '@/main/utils/appPaths'
 
 const pathsState = vi.hoisted(() => ({ baseDir: '' }))
+const runtimeConfig = vi.hoisted(() => ({ manifestSource: '' }))
+const remoteManifest = vi.hoisted(() => ({ text: '', error: '' }))
+
+vi.mock('@/main/stores', () => ({
+  getConfigValue: (key: string) => (key === 'runtimeManifest' ? runtimeConfig.manifestSource : undefined),
+}))
 
 vi.mock('electron', async () => {
   const pathMod = await import('node:path')
@@ -41,6 +47,10 @@ vi.mock('@/main/runtime/downloader', async () => {
       fsp.mkdirSync(pathMod.dirname(destPath), { recursive: true })
       fsp.writeFileSync(destPath, url.includes('required') ? 'REQUIRED-BIN' : 'BACKGROUND-BIN')
     },
+    fetchTextFromUrl: async () => {
+      if (remoteManifest.error) throw new Error(remoteManifest.error)
+      return remoteManifest.text
+    },
   }
 })
 
@@ -63,6 +73,9 @@ beforeEach(() => {
   process.env.BT_RUNTIME_TEST_HOME = path.join(tmp, 'home')
   fs.mkdirSync(process.env.BT_RUNTIME_TEST_HOME, { recursive: true })
   vi.stubEnv('LOCALAPPDATA', path.join(tmp, 'localappdata'))
+  runtimeConfig.manifestSource = ''
+  remoteManifest.text = ''
+  remoteManifest.error = ''
   vi.resetModules()
 })
 
@@ -161,5 +174,79 @@ describe('runtime manager', () => {
     expect(status.phase).toBe('ready')
     expect(status.pending).toEqual([])
     expect(status.backgroundActive).toBe(false)
+  })
+
+  it('设置里的远程 manifest 链接：从 URL 拉取组件清单', async () => {
+    runtimeConfig.manifestSource = 'https://mirror.example.com/runtime.manifest.json'
+    remoteManifest.text = JSON.stringify({
+      platforms: {
+        [getPlatformKey()]: [
+          {
+            id: 'remote-tool', name: 'Remote Tool', version: '1', required: true, format: 'file',
+            url: 'https://x/required', dest: 'remote-tool/tool.bin',
+          },
+        ],
+      },
+    })
+    const manager = await import('@/main/runtime/manager')
+    await manager.ensureRequiredRuntime()
+    const status = manager.getRuntimeStatus()
+    expect(status.phase).toBe('ready')
+    expect(status.components.map((c) => c.id)).toEqual(['remote-tool'])
+    expect(status.components[0].state).toBe('installed')
+    const runtimeRoot = path.join(getAppLocalDataPath(), 'runtime')
+    expect(fs.readFileSync(path.join(runtimeRoot, 'remote-tool', 'tool.bin'), 'utf8')).toBe('REQUIRED-BIN')
+  })
+
+  it('远程 manifest 拉取失败时回退内置清单', async () => {
+    runtimeConfig.manifestSource = 'https://mirror.example.com/runtime.manifest.json'
+    remoteManifest.error = 'simulated manifest failure'
+    writeManifest([
+      {
+        id: 'python', name: 'Python', version: '1', required: true, format: 'file',
+        url: 'https://x/required', dest: 'python/python.exe',
+      },
+    ])
+    const manager = await import('@/main/runtime/manager')
+    await manager.ensureRequiredRuntime()
+    const status = manager.getRuntimeStatus()
+    expect(status.phase).toBe('ready')
+    expect(status.components.map((c) => c.id)).toEqual(['python'])
+    expect(status.components[0].state).toBe('installed')
+  })
+
+  it('设置里的本地 manifest 文件路径：读取指定文件', async () => {
+    const manifestFile = path.join(tmp, 'custom-runtime.manifest.json')
+    fs.writeFileSync(manifestFile, JSON.stringify({
+      platforms: {
+        [getPlatformKey()]: [
+          {
+            id: 'bundletool', name: 'bundletool', version: '1', required: true, format: 'file',
+            url: 'https://x/required', dest: 'bundletool/bundletool.jar',
+          },
+        ],
+      },
+    }))
+    runtimeConfig.manifestSource = manifestFile
+    const manager = await import('@/main/runtime/manager')
+    await manager.ensureRequiredRuntime()
+    const status = manager.getRuntimeStatus()
+    expect(status.phase).toBe('ready')
+    expect(status.components.map((c) => c.id)).toEqual(['bundletool'])
+  })
+
+  it('本地 manifest 文件不存在时回退内置清单', async () => {
+    runtimeConfig.manifestSource = path.join(tmp, 'missing.manifest.json')
+    writeManifest([
+      {
+        id: 'python', name: 'Python', version: '1', required: true, format: 'file',
+        url: 'https://x/required', dest: 'python/python.exe',
+      },
+    ])
+    const manager = await import('@/main/runtime/manager')
+    await manager.ensureRequiredRuntime()
+    const status = manager.getRuntimeStatus()
+    expect(status.phase).toBe('ready')
+    expect(status.components.map((c) => c.id)).toEqual(['python'])
   })
 })

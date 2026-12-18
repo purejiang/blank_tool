@@ -7,6 +7,22 @@ Windows 安装包不再内嵌 `runtime/`：首次启动时按 `runtime.manifest.
 - 下载目录：`<本地数据目录>/runtime/`；已安装版本记录在 `<该目录>/.installed.json`。
 - 开发环境 / macOS 打包版仍使用仓库或安装包内自带的 `runtime/`（存在时不做下载）。
 
+## 清单来源（设置页可改）
+
+设置 → 运行环境 →「运行时清单」可以把清单来源改为三种之一，保存在 app-config 的 `runtimeManifest`（字符串），**重启应用后生效**：
+
+| 值 | 含义 |
+|---|---|
+| `''`（默认） | 随包内置的 `runtime.manifest.json`（上面「可覆盖」的 `<本地数据目录>/runtime.manifest.json` 仍作为内置路径下的优先覆盖） |
+| `http(s)://...` | 启动时从该 URL 拉取 manifest 文本（15s 超时、2 MiB 上限） |
+| 其它非空字符串 | 当作本地文件路径读取 |
+
+设置来源加载/解析失败（远程不可达、非 2xx、JSON 非法、本地文件不存在）会记 warn 并**回退到内置清单**，不阻塞启动。该设置只影响「托管模式」（包里没有 `runtime/`、需要下载）的启动准备；包内已带 `runtime/` 时（非托管模式）不读清单、不下载。
+
+## 构建：不带 runtime 的安装包
+
+`npm run build:mac -- --download-runtime`（或 `--linux`）会在打包时把 `runtime/` 从该平台的 `extraResources` 里移除（`runtime.manifest.json` 仍由 `build.extraResources` 随包），并跳过 `check-runtime` 强校验。装到机器上首次启动即走下载流程（安装包因此小一份 Python/JRE/adb 的体积）。
+
 ## 清单结构
 
 ```json

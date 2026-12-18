@@ -171,14 +171,25 @@ export function parseRuntimeManifest(raw: unknown): RuntimeManifest {
   return { platforms };
 }
 
-export function loadRuntimeManifest(manifestPath: string): RuntimeManifest {
+/** 解析 manifest 文本（JSON.parse 错误包装为可读信息），本地文件与远程拉取共用。 */
+export function parseRuntimeManifestText(text: string, sourceLabel: string): RuntimeManifest {
   let raw: unknown;
   try {
-    raw = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    raw = JSON.parse(text);
+  } catch (e: any) {
+    throw new Error(`读取运行时配置文件失败 (${sourceLabel}): ${e?.message || e}`);
+  }
+  return parseRuntimeManifest(raw);
+}
+
+export function loadRuntimeManifest(manifestPath: string): RuntimeManifest {
+  let text: string;
+  try {
+    text = readFileSync(manifestPath, 'utf8');
   } catch (e: any) {
     throw new Error(`读取运行时配置文件失败 (${manifestPath}): ${e?.message || e}`);
   }
-  return parseRuntimeManifest(raw);
+  return parseRuntimeManifestText(text, manifestPath);
 }
 
 export function selectPlatformComponents(
