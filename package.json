@@ -72,7 +72,8 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "deleteAppDataOnUninstall": true
+      "deleteAppDataOnUninstall": true,
+      "include": "scripts/nsis/installer.nsh"
     },
     "mac": {
       "target": "dmg",
