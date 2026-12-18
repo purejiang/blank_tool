@@ -1,0 +1,52 @@
+name: Windows Installer
+
+# 在 GitHub 托管的 windows-latest 上生成 NSIS 安装包（无需本地 Windows/wine）。
+# 产物在该次运行页面的 Artifacts 里下载（Blank-Tool-Setup-<version>.exe）。
+# 也可以在 Actions 页面手动 Run workflow（workflow_dispatch 需工作流在默认分支上）。
+# feat/macos-support 为当前特性分支：推送即可自动出 exe，合并后可去掉该行。
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - dev
+      - main
+      - feat/macos-support
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - dev
+      - main
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build Windows installer
+        run: npm run build:win
+
+      - name: Upload installer artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Blank-Tool-Windows-${{ github.run_number }}
+          path: |
+            build/Blank-Tool-Setup-*.exe
+            build/Blank-Tool-Setup-*.exe.blockmap
+            build/latest.yml
+          if-no-files-found: error
